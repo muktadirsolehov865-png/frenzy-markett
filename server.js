@@ -5,8 +5,11 @@
      t.me/<bot>?start=<code>, taps Start and shares their phone number. The account name is their Telegram name.
    - after that they log in on the site with their Telegram phone number or @username and that password
    - keeps accounts in one JSON file; on Railway put it on a Volume so it survives redeploys
+   - without a Railway volume, the database is also kept as a pinned file in the admin's chat with the bot,
+     and read back from there after every redeploy
    Needs only Node.js 20 or newer, no packages. Settings come from environment variables:
      BOT_TOKEN  the token from @BotFather (Telegram sign-up stays off without it)
+     ADMIN_ID   the admin's Telegram ID (send /id to the bot); the database backup goes to this chat
      PORT       set by Railway
      SITE_URL   optional: on Railway the public domain is picked up by itself */
 const http = require('http');
@@ -20,6 +23,7 @@ const scrypt = promisify(crypto.scrypt);
 const PORT = +process.env.PORT || 8080;
 const BOT_TOKEN = (process.env.BOT_TOKEN || '').trim();
 const TG_API = (process.env.TG_API || 'https://api.telegram.org').replace(/\/+$/, '');
+const ADMIN_ID = (process.env.ADMIN_ID || '').trim();
 const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
 const SITE_URL = (process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')).replace(/\/+$/, '');
 const INDEX = path.join(__dirname, 'index.html');
@@ -48,17 +52,23 @@ const DB_FILE = path.join(DATA_DIR, 'db.json');
 let db = {nextUser: 100, users: {}, sessions: {}};
 try { db = Object.assign(db, JSON.parse(fs.readFileSync(DB_FILE, 'utf8'))); }
 catch (e) { if (e.code !== 'ENOENT') { console.error('Cannot read ' + DB_FILE + ': ' + e.message); process.exit(1); } }
+const hadFile = fs.existsSync(DB_FILE);
 const byTg = new Map(), byPhone = new Map(), byUser = new Map();
-for (const u of Object.values(db.users)) {
-  if (u.tg) byTg.set(String(u.tg.id), u.id);
-  if (u.phone) byPhone.set(u.phone, u.id);
-  if (u.tg && u.tg.username) byUser.set(u.tg.username.toLowerCase(), u.id);
-}
-const save = () => {
+const reindex = () => {
+  byTg.clear(); byPhone.clear(); byUser.clear();
+  for (const u of Object.values(db.users)) {
+    if (u.tg) byTg.set(String(u.tg.id), u.id);
+    if (u.phone) byPhone.set(u.phone, u.id);
+    if (u.tg && u.tg.username) byUser.set(u.tg.username.toLowerCase(), u.id);
+  }
+};
+reindex();
+const writeLocal = () => {
   fs.mkdirSync(DATA_DIR, {recursive: true});
   fs.writeFileSync(DB_FILE + '.tmp', JSON.stringify(db));
   fs.renameSync(DB_FILE + '.tmp', DB_FILE);
 };
+const save = () => { writeLocal(); scheduleBackup(); };
 
 /* ---------- accounts and sessions ---------- */
 const pub = u => ({id: u.id, name: u.name, tg: u.tg && u.tg.username ? '@' + u.tg.username : null, phone: u.phone ? showPhone(u.phone) : null});
@@ -103,6 +113,9 @@ const findLogin = s => {
   return /^[a-z][a-z0-9_]{3,31}$/.test(un) ? byUser.get(un) : null;
 };
 const pending = new Map();   /* code -> one sign-up or confirmation waiting in the bot (memory only, 10 minutes) */
+const shorts = new Map();    /* K7Q29XMP -> code: for when the Telegram link does not open, the code is sent to the bot by hand */
+const SHORT_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const shortCode = () => { let c = ''; for (const x of crypto.randomBytes(8)) c += SHORT_ABC[x % 32]; return c; };
 const askingPhone = new Map(); /* Telegram id -> code that waits for "Share phone number" */
 const links = new Map();     /* one-time sign-in link sent in the bot's reply */
 const hits = new Map();      /* per-address and per-account limits against password guessing */
@@ -118,6 +131,7 @@ const sweep = () => {
   if (dropped) save();
   for (const [k, p] of pending) if (now() - p.at > CODE_TTL + 5 * MIN) pending.delete(k);
   for (const [k, c] of askingPhone) if (!pending.has(c)) askingPhone.delete(k);
+  for (const [k, c] of shorts) if (!pending.has(c)) shorts.delete(k);
   for (const [k, l] of links) if (now() - l.at > CODE_TTL) links.delete(k);
   for (const [k, list] of hits) if (!list.some(t => now() - t < 60 * MIN)) hits.delete(k);
 };
@@ -221,7 +235,10 @@ const onUpdate = async upd => {
     return finish(m.chat.id, wp, u, kind, L.phoneOk);
   }
 
-  const start = /^\/start(?:@\w+)?(?:\s+([\w-]{1,64}))?$/.exec(typeof m.text === 'string' ? m.text.trim() : '');
+  const text = typeof m.text === 'string' ? m.text.trim() : '';
+  if (/^\/id(@\w+)?$/i.test(text)) return say(m.chat.id, 'Telegram ID: ' + f.id);
+  const typed = text.toUpperCase().replace(/[\s-]/g, '');
+  const start = shorts.has(typed) ? [text, shorts.get(typed)] : /^\/start(?:@\w+)?(?:\s+([\w-]{1,64}))?$/.exec(text);
   if (!start) {
     if (wp && wp.state === 'phone') return say(m.chat.id, BOT[wp.lang].askPhone, phoneKeys(BOT[wp.lang]));
     return say(m.chat.id, L0.other, siteBtn(L0));
@@ -258,6 +275,81 @@ const onUpdate = async upd => {
   p.hash = await hashPass(pw); p.state = 'phone'; p.at = now();
   askingPhone.set(String(f.id), start[1]);
   return say(m.chat.id, L.askPhone, phoneKeys(L));
+};
+/* ---------- backup in Telegram: without a Railway volume the database lives as a pinned file
+   in the admin's chat with the bot. It is replaced in place (one message) a few seconds after each change ---------- */
+const BACKUP_NAME = 'frenzy-db.json';
+const backup = {on: false, msgId: 0, timer: 0, busy: null, dirty: false};
+const tgForm = async (method, form) => {
+  const r = await fetch(TG_API + '/bot' + BOT_TOKEN + '/' + method, {method: 'POST', body: form, signal: AbortSignal.timeout(60e3)});
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) throw Object.assign(new Error(method + ': ' + (j.description || 'HTTP ' + r.status)), {code: j.error_code || r.status});
+  return j.result;
+};
+const pinnedBackup = async () => {
+  const pm = (await tg('getChat', {chat_id: ADMIN_ID})).pinned_message;
+  return pm && pm.document && pm.document.file_name === BACKUP_NAME ? pm : null;
+};
+const readBackup = async pm => {
+  const f = await tg('getFile', {file_id: pm.document.file_id});
+  const r = await fetch(TG_API + '/file/bot' + BOT_TOKEN + '/' + f.file_path, {signal: AbortSignal.timeout(60e3)});
+  if (!r.ok) throw new Error('backup download: HTTP ' + r.status);
+  return JSON.parse(await r.text());
+};
+function scheduleBackup() {
+  if (!backup.on) return;
+  backup.dirty = true;
+  clearTimeout(backup.timer);
+  backup.timer = setTimeout(pushBackup, 4000);
+}
+const pushBackup = () => {
+  if (backup.busy) { clearTimeout(backup.timer); backup.timer = setTimeout(pushBackup, 2000); return backup.busy; }
+  backup.dirty = false;
+  backup.busy = (async () => {
+    const caption = '🗄 Базаи FRENZY-MARKET: ' + Object.keys(db.users).length + ' аккаунт (' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC).\nИн паёмро нест накунед ва «Открепить» накунед — сайт пас аз ҳар навсозӣ маълумотро аз ҳамин ҷо мегирад.';
+    const file = () => new Blob([JSON.stringify(db)], {type: 'application/json'});
+    if (backup.msgId) {
+      const fd = new FormData();
+      fd.append('chat_id', ADMIN_ID); fd.append('message_id', String(backup.msgId));
+      fd.append('media', JSON.stringify({type: 'document', media: 'attach://db', caption}));
+      fd.append('db', file(), BACKUP_NAME);
+      try { await tgForm('editMessageMedia', fd); return; }
+      catch (e) { if (/not modified/i.test(e.message)) return; if (e.code !== 400) throw e; backup.msgId = 0; }
+    }
+    const fd = new FormData();
+    fd.append('chat_id', ADMIN_ID); fd.append('caption', caption); fd.append('disable_notification', 'true');
+    fd.append('document', file(), BACKUP_NAME);
+    backup.msgId = (await tgForm('sendDocument', fd)).message_id;
+    await tg('pinChatMessage', {chat_id: ADMIN_ID, message_id: backup.msgId, disable_notification: true}).catch(e => console.error('Backup pin failed: ' + e.message));
+  })().catch(e => {
+    console.error('Backup to Telegram failed (' + e.message + '), trying again in 30 s');
+    backup.dirty = true; clearTimeout(backup.timer); backup.timer = setTimeout(pushBackup, 30e3);
+  }).finally(() => { backup.busy = null; });
+  return backup.busy;
+};
+/* at start: a fresh container has no file, so the data comes back from the pinned backup */
+const restoreOnStart = async () => {
+  if (!BOT_TOKEN || !ADMIN_ID) return;
+  for (let i = 1; i <= 5; i++) {
+    try {
+      const pm = await pinnedBackup();
+      if (pm) backup.msgId = pm.message_id;
+      if (!hadFile && pm) {
+        db = Object.assign({nextUser: 100, users: {}, sessions: {}}, await readBackup(pm));
+        reindex(); writeLocal();
+        console.log('Database restored from Telegram: ' + Object.keys(db.users).length + ' accounts');
+      } else if (!hadFile) console.log('No backup in Telegram yet: starting with an empty database');
+      backup.on = true;
+      return;
+    } catch (e) {
+      if (e.code === 400 && /chat not found/i.test(e.message)) {   /* the admin has not opened the bot yet, so there is no backup */
+        console.log('The admin has not started the bot yet: backups begin after they do'); backup.on = true; return;
+      }
+      console.error('Reading the Telegram backup failed (' + e.message + '), try ' + i + ' of 5'); await sleep(2000 * i);
+    }
+  }
+  /* better no backups than an empty database written over the good copy */
+  console.error('Could not read the Telegram backup: backups are paused until the next restart, so the saved copy stays safe');
 };
 const runBot = async () => {
   if (!BOT_TOKEN) { console.warn('BOT_TOKEN is not set: Telegram sign-up is off'); return; }
@@ -331,8 +423,11 @@ const api = async (req, res, url) => {
     const p = {intent: ['register', 'login', 'reset'].includes(b.intent) ? b.intent : 'tg', lang: LANGS.includes(b.lang) ? b.lang : 'ru', at: now(), state: 'wait', secret: rnd(24), pw};
     if (p.intent === 'reset') { const me = userOf(req); p.uid0 = me ? me.id : null; }   /* signed in: only their own Telegram may confirm */
     const code = rnd(12);
-    pending.set(code, p);
-    return json(res, 200, {code, secret: p.secret, bot: botName, link: 'https://t.me/' + botName + '?start=' + code, ttl: CODE_TTL});
+    let sc;
+    do sc = shortCode(); while (shorts.has(sc));
+    pending.set(code, p); shorts.set(sc, code);
+    return json(res, 200, {code, secret: p.secret, bot: botName, link: 'https://t.me/' + botName + '?start=' + code,
+      short: sc.slice(0, 4) + '-' + sc.slice(4), ttl: CODE_TTL});
   }
 
   if (route === 'GET /api/auth/status') {
@@ -381,9 +476,19 @@ const server = http.createServer(async (req, res) => {
 });
 
 loadPage();
-server.listen(PORT, '0.0.0.0', () => console.log('FRENZY-MARKET is running on port ' + PORT + (SITE_URL ? ' for ' + SITE_URL : '')));
-if (Object.keys(process.env).some(k => k.startsWith('RAILWAY_')) && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR)
-  console.warn('No volume attached: accounts will be lost on the next deploy. Add a Volume with mount path /data.');
-setInterval(sweep, 10 * MIN).unref();
-process.on('SIGTERM', () => process.exit(0));
-runBot();
+(async () => {
+  await restoreOnStart();
+  server.listen(PORT, '0.0.0.0', () => console.log('FRENZY-MARKET is running on port ' + PORT + (SITE_URL ? ' for ' + SITE_URL : '')));
+  if (Object.keys(process.env).some(k => k.startsWith('RAILWAY_')) && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR && !backup.on)
+    console.warn('No volume and no ADMIN_ID: accounts will be lost on the next deploy. Set ADMIN_ID (send /id to the bot) or add a Volume at /data.');
+  setInterval(sweep, 10 * MIN).unref();
+  runBot();
+})();
+/* Railway stops the old copy on every deploy: send the last changes to Telegram first */
+process.on('SIGTERM', async () => {
+  if (backup.on && (backup.dirty || backup.busy)) {
+    clearTimeout(backup.timer);
+    await Promise.race([(backup.busy || Promise.resolve()).then(() => backup.dirty ? pushBackup() : null), sleep(8000)]);
+  }
+  process.exit(0);
+});

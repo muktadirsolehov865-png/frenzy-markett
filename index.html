@@ -223,8 +223,12 @@ ul{margin:0;padding:0;list-style:none}
 .tgwait i{flex:none;width:16px;height:16px;border-radius:50%;border:2.5px solid #80f520;border-right-color:transparent;animation:spin .8s linear infinite}
 .tgcancel{margin-top:10px;padding:10px 18px;border:0;background:none;color:#b8bdb7;font-size:15px;text-decoration:underline;text-underline-offset:3px}
 .tgopen:focus-visible,.tgcancel:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.tgalt{display:inline-block;margin-top:12px;color:#8fc8f0;font-size:14px;text-decoration:underline;text-underline-offset:3px}
-.tgalt:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.tgcard .tgcode{margin-top:14px;color:#a7b0a6;font-size:13.5px;line-height:1.45}
+.tgcode[hidden]{display:none}
+.tgchip{display:inline-flex;align-items:center;gap:10px;margin-top:8px;padding:9px 14px;border:1.5px dashed #5bb8f0;border-radius:12px;background:rgba(56,176,240,.08);color:#e2f3ff;font:700 19px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:2px;cursor:pointer}
+.tgchip svg{width:18px;height:18px;color:#8fc8f0}
+.tgchip:active{transform:scale(.97)}
+.tgchip:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #fUser{transition:opacity .25s,visibility .25s,transform .25s}
 #login:not(.lmode) #fUser{opacity:0;visibility:hidden;transform:translateY(calc(var(--u) * 24))}
 #fPass,#forgotBtn,#regBtn,#loginBtn,#login .or{transition:top .28s ease}
@@ -531,7 +535,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     <div id="tgGo">
       <a class="tgopen" id="tgOpen" href="#"><svg aria-hidden="true"><use href="#i-send"/></svg><span id="tgOpenT"></span></a>
       <p class="tgwait" role="status"><i aria-hidden="true"></i><span id="tgWait"></span></p>
-      <a class="tgalt" id="tgAlt" href="#"></a>
+      <p class="tgcode" id="tgCodeBox" hidden><span id="tgCodeT"></span><br><button class="tgchip" id="tgCode" type="button"><span id="tgCodeV"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg></button></p>
     </div>
     <button class="tgcancel" id="tgCancel" type="button"></button>
   </div>
@@ -867,9 +871,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   };
   for (const k in T8) Object.assign(T[k], T8[k]);
   const T9 = {
-    ru: {passNew: 'Придумайте пароль', tgAlt: 'Telegram не открылся? Нажмите здесь'},
-    tg: {passNew: 'Рамз гузоред', tgAlt: 'Telegram кушода нашуд? Ин ҷоро пахш кунед'},
-    en: {passNew: 'Create a password', tgAlt: 'Telegram did not open? Tap here'}
+    ru: {passNew: 'Придумайте пароль', tgCodeText: b => 'Telegram не открылся? Отправьте боту ' + b + ' этот код:', copied: 'Код скопирован', copyCode: 'Скопировать код'},
+    tg: {passNew: 'Рамз гузоред', tgCodeText: b => 'Telegram кушода нашуд? Ин рамзро ба боти ' + b + ' фиристед:', copied: 'Рамз нусха шуд', copyCode: 'Нусха кардани рамз'},
+    en: {passNew: 'Create a password', tgCodeText: b => 'Telegram did not open? Send this code to ' + b + ':', copied: 'Code copied', copyCode: 'Copy the code'}
   };
   for (const k in T9) Object.assign(T[k], T9[k]);
   /* sample listings; real ones will come from the admin panel. L-3 is marked sold 3 hours ago to show the grey state */
@@ -1343,7 +1347,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('tgLogo').src = document.querySelector('.soc[data-p="Telegram"] img').src;
     $('tgTitle').textContent = t.tgTitle; $('tgText').textContent = (j.intent === 'reset' ? t.tgText : t.tgTextReg)('@' + j.bot);
     $('tgOpen').href = j.link; $('tgOpenT').textContent = t.tgOpen;
-    $('tgAlt').href = 'tg://resolve?domain=' + encodeURIComponent(j.bot) + '&start=' + encodeURIComponent(j.code); $('tgAlt').textContent = t.tgAlt;
+    $('tgCodeT').textContent = t.tgCodeText('@' + j.bot); $('tgCodeV').textContent = j.short || ''; $('tgCode').setAttribute('aria-label', t.copyCode + ' ' + (j.short || ''));
+    $('tgCodeBox').hidden = !j.short;
     $('tgNew').hidden = true; $('tgGo').hidden = false;
     $('tgWait').textContent = t.tgWait; $('tgCancel').textContent = t.cancel;
     sheet.hidden = false;
@@ -1395,7 +1400,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       if (r && r.error === 'short_pass' && intent !== 'reset') return flag($('fPass'), pass, T[lang].errPass);
       return toast(r ? authErr(r.error) : T[lang].errNet, true);
     }
-    job = {code: r.code, secret: r.secret, link: r.link, bot: r.bot, intent, at: Date.now()};
+    job = {code: r.code, secret: r.secret, link: r.link, bot: r.bot, short: r.short, intent, at: Date.now()};
     store.set('fm-auth', JSON.stringify(job));
     showSheet(job);
     pollT = setTimeout(poll, 2500);
@@ -1415,7 +1420,12 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   });
   $('forgotBtn').addEventListener('click', () => { if (!busy) openReset(); });
   $('chPass').addEventListener('click', () => { closeDrawer(); openReset(); });
-  ['tgOpen', 'tgAlt'].forEach(id => $(id).addEventListener('click', () => { clearTimeout(pollT); pollT = setTimeout(poll, 1500); }));
+  $('tgOpen').addEventListener('click', () => { clearTimeout(pollT); pollT = setTimeout(poll, 1500); });
+  $('tgCode').addEventListener('click', async () => {
+    const v = $('tgCodeV').textContent;
+    try { await navigator.clipboard.writeText(v); toast(T[lang].copied); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents($('tgCodeV')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && job) poll(); });
   /* Войти: the phone number or @username from Telegram, and the password */
   const loginDirect = async () => {
