@@ -4,9 +4,10 @@
    Settings (Railway → Variables):
      DATABASE_URL   PostgreSQL connection (Railway: ${{Postgres.DATABASE_URL}})
      BOT_TOKEN      token from @BotFather
-     ADMIN_ID       Telegram chat for backups (usually the owner's Telegram ID; send /id to the bot)
-     ADMIN_DC       Telegram ID of the Dushanbe City admin
-     ADMIN_ALIF     Telegram ID of the Alif admin
+     ADMIN_ID       the owner's Telegram ID (send /id to the bot): may do everything in the panel and add admins; the backups go there;
+                    nobody can take the owner's rights away (an admin with all rights can do everything else)
+     ADMIN_DC       Telegram ID of the admin of Balance 1
+     ADMIN_ALIF     Telegram ID of the admin of Balance 2
      optional:
      BACKUP_CHAT_ID a private Telegram channel (the bot is its admin) for the daily copy and for copies of pictures
      SUPPORT_URL    where the support button leads (default: the Telegram channel)
@@ -97,7 +98,7 @@ const handleApi = async (req, res, url) => {
   if (isAdmin && !r.open) {
     ctx.admin = await auth.sessionUser(req, 'admin');
     if (!ctx.admin) return json(res, 401, {error: 'signed_out'});
-    ctx.roles = auth.rolesOf(ctx.admin);
+    ctx.roles = await auth.rolesOf(ctx.admin);
     if (r.role && !ctx.roles.includes(r.role) && !(r.role === 'any')) return json(res, 403, {error: 'forbidden'});
   } else if (r.auth) {
     ctx.user = await auth.sessionUser(req, 'user');
@@ -123,7 +124,7 @@ userRoute('POST /api/auth/link', {}, async c => {
   const r = await auth.useLink(String(c.body.token || ''));
   return r ? [200, r] : [410, {error: 'expired'}];
 });
-userRoute('GET /api/me', {auth: true}, async c => [200, {user: auth.pub(c.user)}]);
+userRoute('GET /api/me', {auth: true}, async c => [200, {user: {...auth.pub(c.user), admin: (await auth.rolesOf(c.user)).length > 0}}]);
 userRoute('POST /api/me/lang', {auth: true}, async c => {
   if (!i18n.LANGS.includes(c.body.lang)) return [400, {error: 'bad_lang'}];
   await auth.setLang(c.user.id, c.body.lang);
@@ -172,6 +173,65 @@ adminRoute('POST /api/admin/backup', {role: 'any'}, async c => {
   if (r.skipped) return [503, {error: 'no_backup_chat'}];
   auth.audit(c.admin.id, 'backup.manual', c.ip, {bytes: r.bytes});
   return [200, {done: true, bytes: r.bytes}];
+});
+/* ---------- admins: the owner (ADMIN_ID) and admins with all rights add and remove admins from the panel;
+   nobody can remove the owner ---------- */
+const PANEL_ROLES = ['full', 'dc', 'alif', 'market'];
+const SITE = () => (process.env.SITE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')).replace(/\/+$/, '');
+const logAction = (x, c, action, id, details) => x.query('INSERT INTO admin_actions (admin_id, roles, action, target_type, target_id, details) VALUES ($1, $2, $3, $4, $5, $6)',
+  [c.admin.id, c.roles.join(','), action, 'user', id, details]);
+adminRoute('GET /api/admin/admins', {role: 'manage'}, async c => {
+  const by = new Map();
+  const entry = (u, tg) => {
+    const k = u ? u.id : 'tg:' + tg;
+    if (!by.has(k)) by.set(k, {id: u ? u.id : null, name: u ? u.name : null, tg_id: u ? String(u.tg_id) : tg, tg_username: u ? u.tg_username : null,
+      owner: u ? auth.isOwner(u) : String(process.env.ADMIN_ID || '').trim() === tg, roles: []});
+    return by.get(k);
+  };
+  for (const [role, env] of [['owner', 'ADMIN_ID'], ['dc', 'ADMIN_DC'], ['alif', 'ADMIN_ALIF']]) {
+    const tg = String(process.env[env] || '').trim();
+    if (tg) entry(/^-?\d{1,20}$/.test(tg) ? await auth.userByTg(tg) : null, tg).roles.push({role, from: 'settings'});
+  }
+  const rows = (await db.get().query(`SELECT a.user_id, a.role, a.added_at, u.name, u.tg_id, u.tg_username, b.name AS by_name
+    FROM admin_roles a JOIN users u ON u.id = a.user_id LEFT JOIN users b ON b.id = a.added_by ORDER BY a.added_at`)).rows;
+  for (const r of rows) entry({id: r.user_id, name: r.name, tg_id: r.tg_id, tg_username: r.tg_username}).roles.push({role: r.role, from: 'panel', by: r.by_name, at: r.added_at});
+  return [200, {items: [...by.values()]}];
+});
+adminRoute('POST /api/admin/admins/add', {role: 'manage'}, async c => {
+  let roles = [...new Set((Array.isArray(c.body.roles) ? c.body.roles : []).filter(r => PANEL_ROLES.includes(r)))];
+  if (!roles.length) return [400, {error: 'no_roles'}];
+  if (roles.includes('full')) roles = ['full'];   /* all rights already hold the rest */
+  const who = String(c.body.who || '').trim().slice(0, 80);
+  const u = /^U-\d{4,}$/i.test(who) ? await auth.userById(who.toUpperCase()) : await auth.findLogin(who);
+  if (!u) return [404, {error: 'no_user'}];
+  if (u.blocked) return [400, {error: 'blocked'}];
+  if (auth.isOwner(u)) return [400, {error: 'is_owner'}];   /* the owner has every right already */
+  await db.get().tx(async x => {
+    if (roles[0] === 'full') await x.query("DELETE FROM admin_roles WHERE user_id = $1 AND role <> 'full'", [u.id]);
+    for (const r of roles) await x.query('INSERT INTO admin_roles (user_id, role, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [u.id, r, c.admin.id]);
+    await logAction(x, c, 'admin.add', u.id, {roles});
+  });
+  auth.audit(c.admin.id, 'admin.add', c.ip, {user: u.id, roles});
+  const L = u.lang, site = SITE();
+  tgm.say(u.tg_id, i18n.t(L, 'notify.adminAdded', {roles: roles.map(r => i18n.t(L, 'admin.role_' + r)).join(', ')}),
+    site ? {inline_keyboard: [[{text: i18n.t(L, 'notify.openPanel'), url: site + '/admin'}]]} : null).catch(() => {});
+  return [200, {done: true, user: {id: u.id, name: u.name}}];
+});
+adminRoute('POST /api/admin/admins/remove', {role: 'manage'}, async c => {
+  const uid = String(c.body.user_id || '').slice(0, 20), role = c.body.role ? String(c.body.role) : null;
+  if (!c.roles.includes('owner') && auth.isOwner(await auth.userById(uid))) {   /* nobody but the owner himself touches the owner */
+    auth.audit(c.admin.id, 'admin.remove_owner_refused', c.ip, {user: uid});
+    return [403, {error: 'cannot_remove_owner'}];
+  }
+  if (role && !PANEL_ROLES.includes(role)) return [400, {error: 'from_settings'}];
+  const gone = await db.get().tx(async x => {
+    const rows = await x.many('DELETE FROM admin_roles WHERE user_id = $1 AND ($2::text IS NULL OR role = $2) RETURNING role', [uid, role]);
+    if (rows.length) await logAction(x, c, 'admin.remove', uid, {roles: rows.map(r => r.role)});
+    return rows.map(r => r.role);
+  });
+  if (!gone.length) return [400, {error: 'from_settings'}];   /* roles from the Railway settings are changed there */
+  auth.audit(c.admin.id, 'admin.remove', c.ip, {user: uid, roles: gone});
+  return [200, {done: true, removed: gone}];
 });
 adminRoute('GET /api/admin/audit', {role: 'any'}, async c => {
   const before = +c.url.searchParams.get('before') || null;

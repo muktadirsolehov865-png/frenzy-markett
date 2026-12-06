@@ -409,6 +409,23 @@ CREATE TABLE reviews (
 );
 CREATE INDEX reviews_seller ON reviews(seller_id, created_at DESC);
 CREATE INDEX reviews_time ON reviews(created_at DESC);
+`,
+/* 3: each balance has one receiving number (Balance 1: a Dushanbe City card, Balance 2: Alif); if there were several,
+   the newest stays. A top-up can carry the customer's question; a withdrawal names the bank of the card.
+   Admins the owner adds in the panel. */
+`
+UPDATE payment_accounts p SET active = false WHERE owner = 'site' AND active AND id < (SELECT max(q.id) FROM payment_accounts q WHERE q.owner = 'site' AND q.active AND q.provider = p.provider);
+CREATE UNIQUE INDEX payment_accounts_one_site ON payment_accounts(provider) WHERE owner = 'site' AND active;
+ALTER TABLE deposits ADD COLUMN comment TEXT CHECK (length(comment) <= 500);
+ALTER TABLE payment_accounts ADD COLUMN bank TEXT CHECK (length(bank) <= 40);
+ALTER TABLE withdrawals ADD COLUMN card_bank TEXT CHECK (length(card_bank) <= 40);
+CREATE TABLE admin_roles (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('full', 'dc', 'alif', 'market')),
+  added_by TEXT NOT NULL REFERENCES users(id),
+  added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, role)
+);
 `
 ];
 

@@ -179,6 +179,9 @@ ul{margin:0;padding:0;list-style:none}
 .drawer.open .panel{transform:none}
 .me{display:flex;align-items:center;gap:12px;padding:6px 6px 16px;margin-bottom:6px;border-bottom:1px solid #1d331d;font-size:19px;font-weight:700;overflow-wrap:anywhere}
 .ava{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #49fd04;color:#49fd04;font-size:20px;box-shadow:0 0 14px rgba(73,253,4,.35)}
+.panel .it[hidden],.inp[hidden]{display:none}
+select.inp{-webkit-appearance:none;appearance:none;padding-right:calc(var(--u) * 70);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%2349fd04' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right calc(var(--u) * 24) center;background-size:calc(var(--u) * 34)}
+select.inp option{background:#0b0b0b;color:#fff}
 .panel .it{display:flex;align-items:center;min-height:46px;padding:10px 12px;border:0;border-radius:12px;background:none;font-size:18px;text-align:left}
 .panel .it:hover{background:rgba(73,253,4,.1)}
 .langs{display:flex;gap:8px;padding:10px 12px}
@@ -532,6 +535,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .payto{position:relative;display:block;padding:calc(var(--u) * 22) calc(var(--u) * 22) calc(var(--u) * 20);border:calc(var(--u) * 2.4) solid #2a3a28;border-radius:calc(var(--u) * 22);background:#020802}
 .payto[aria-pressed=true]{border-color:#22e816;box-shadow:0 0 calc(var(--u) * 14) rgba(34,232,22,.28)}
 .payto+.payto{margin-top:calc(var(--u) * 12)}
+.payto .bank{display:block;margin-bottom:calc(var(--u) * 12);padding-right:calc(var(--u) * 150);font-weight:700;font-size:calc(var(--u) * 28);line-height:1.2}
+.paycode{border-color:#22e816}
 .payto .pnum{display:block;padding-right:calc(var(--u) * 150);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;font-size:calc(var(--u) * 36);letter-spacing:.02em}
 .payto .holder{display:block;margin-top:calc(var(--u) * 8);color:#cfd2cf;font-size:calc(var(--u) * 26)}
 .payto .note{display:block;margin-top:calc(var(--u) * 6);color:#9a9c9a;font-size:calc(var(--u) * 22)}
@@ -871,6 +876,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <button class="it" type="button" data-go="sell"></button>
       <button class="it" type="button" data-go="reviews"></button>
       <button class="it" type="button" data-go="support"></button>
+      <button class="it" id="mAdmin" type="button" data-i="menuAdmin" hidden></button>
       <div class="langs" role="group" aria-label="Язык"><button type="button" data-l="ru">RU</button><button type="button" data-l="tg">TJ</button><button type="button" data-l="en">EN</button></div>
       <label class="sw"><span id="tSound">Музыка и звук</span><input type="checkbox" id="soundSw" role="switch"><i aria-hidden="true"></i></label>
       <button class="it" id="chPass" type="button" data-i="chPass">Сменить пароль</button>
@@ -962,17 +968,21 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <h2 class="t" id="dvTitle" data-i="depTitle"></h2>
     </div>
     <form class="ovscroll" id="dvForm" novalidate autocomplete="off">
-      <h3 class="sec"><span class="t" data-i="depStep1"></span></h3>
-      <div class="provseg" id="dProv" role="group"><button type="button" data-p="dc"><span class="t" data-i="w_dc"></span></button><button type="button" data-p="alif"><span class="t" data-i="w_alif"></span></button></div>
+      <h3 class="sec"><span class="t" data-i="depBankL"></span></h3>
+      <div class="provseg" id="dProv" role="group"><button type="button" data-p="dc"><span><span class="t" data-i="bank_dc"></span><small id="dAv_dc"></small></span></button><button type="button" data-p="alif"><span><span class="t" data-i="bank_alif"></span><small id="dAv_alif"></small></span></button></div>
       <h3 class="sec"><span class="t" data-i="depStep2"></span></h3>
       <div id="dAccs"></div>
+      <p class="hint" id="dGoes" style="margin-top:calc(var(--u) * 12)"></p>
       <h3 class="sec"><span class="t" data-i="depAmount"></span><i class="req">*</i></h3>
       <label class="amtbox noall"><input class="inp" id="dAmt" inputmode="decimal" maxlength="10" placeholder="100" data-al="depAmount"><span class="cur t" id="dCur"></span></label>
-      <h3 class="sec"><span class="t" data-i="depRefL"></span> <small data-i="optional"></small></h3>
-      <input class="inp" id="dRef" maxlength="120" data-ph="depRefPh" data-al="depRefL">
+      <h3 class="sec"><span class="t" data-i="depCodeL"></span></h3>
+      <div class="payto paycode"><span class="pnum" id="dCode"></span><button class="copybtn" id="dCodeCopy" type="button" data-i="copyNum"></button></div>
+      <p class="hint" data-i="depCodeHint" style="margin-top:calc(var(--u) * 12)"></p>
       <h3 class="sec"><span class="t" data-i="depReceipt"></span><i class="req">*</i></h3>
       <div class="rcpt" id="dRc"></div>
       <input id="dFile" type="file" accept="image/*" hidden>
+      <h3 class="sec"><span class="t" data-i="depComment"></span> <small data-i="optional"></small></h3>
+      <textarea class="inp" id="dCmt" maxlength="500" data-ph="depCommentPh" data-al="depComment"></textarea>
       <p class="hint" style="margin-top:calc(var(--u) * 22)" data-i="depHint"></p>
     </form>
     <div class="ovcta"><button class="ctabtn" id="dSubmit" type="submit" form="dvForm"><svg aria-hidden="true"><use href="#i-send"/></svg><span class="t" data-i="depSend"></span></button></div>
@@ -988,6 +998,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <div class="provseg" id="wProv" role="group"><button type="button" data-p="dc"><span><span class="t" data-i="w_dc"></span><small id="wAv_dc"></small></span></button><button type="button" data-p="alif"><span><span class="t" data-i="w_alif"></span><small id="wAv_alif"></small></span></button></div>
       <h3 class="sec"><span class="t" data-i="wdAmount"></span><i class="req">*</i></h3>
       <label class="amtbox"><input class="inp" id="wAmt" inputmode="decimal" maxlength="10" placeholder="100" data-al="wdAmount"><span class="cur t" id="wCur"></span><button class="allbtn" id="wAll" type="button" data-i="wdAll"></button></label>
+      <h3 class="sec"><span class="t" data-i="wdBank"></span><i class="req">*</i></h3>
+      <select class="inp" id="wBank" data-al="wdBank"></select>
+      <input class="inp" id="wBankOther" maxlength="40" data-ph="wdBankOther" data-al="wdBankOther" style="margin-top:calc(var(--u) * 12)" hidden>
       <h3 class="sec"><span class="t" data-i="wdCard"></span><i class="req">*</i></h3>
       <div class="cards" id="wCards"></div>
       <input class="inp" id="wCard" inputmode="numeric" maxlength="23" autocomplete="cc-number" placeholder="5058 0000 0000 0000" data-al="wdCard">
@@ -1918,6 +1931,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 
   /* ---------- personal cabinet: each person sees their own name, ID, Telegram, phone, deals ---------- */
   function setAcct(a) {
+    $('mAdmin').hidden = !(a && a.admin);   /* admins get a way into the panel from the menu; signing out hides it */
     const was = acct && acct.id;
     acct = a ? {id: a.id, name: a.name, tg: a.tg || null, phone: a.phone || null, created: a.created || null, photo: a.photo !== false} : null;
     if (acct) store.set('fm-acct', JSON.stringify(acct)); else store.del('fm-acct');
@@ -2034,6 +2048,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       if (w && w.held) sub.push(fillT(t.wHeld, {x: som(w.held)}));
       $('wSub_' + p).textContent = sub.join(' · ');
       $('wAv_' + p).textContent = som(w ? w.balance : 0);
+      $('dAv_' + p).textContent = t['w_' + p] + ' · ' + som(w ? w.balance : 0);
     }
     $('dCur').textContent = $('wCur').textContent = t.cur;
   }
@@ -2070,17 +2085,22 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     document.querySelectorAll('#dProv [data-p]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === p)));
     const t = T[lang], list = W ? W.accounts.filter(a => a.provider === p) : [];
     if (!list.some(a => a.id === dep.acc)) dep.acc = list.length ? list[0].id : null;
-    $('dAccs').innerHTML = list.length ? list.map(a => '<div class="payto" role="button" tabindex="0" data-a="' + a.id + '" aria-pressed="' + (a.id === dep.acc) + '"><span class="pnum">' + esc(groupNum(a.number)) +
+    /* Balance 1 takes money on the Dushanbe City card of its admin, Balance 2 on Alif: the card says which */
+    $('dAccs').innerHTML = list.length ? list.map(a => '<div class="payto" role="button" tabindex="0" data-a="' + a.id + '" aria-pressed="' + (a.id === dep.acc) + '">' +
+      '<span class="bank">' + esc(t['bank_' + a.provider]) + '</span><span class="pnum">' + esc(groupNum(a.number)) +
       '</span><button class="copybtn" type="button" data-copy="' + esc(a.number) + '">' + esc(t.copyNum) + '</button><span class="holder">' + esc(a.holder) + '</span>' +
       (a.note ? '<span class="note">' + esc(a.note) + '</span>' : '') + '</div>').join('') : '<p class="hint">' + esc(t.depNoAcc) + '</p>';
     $('dSubmit').disabled = !list.length;
+    $('dGoes').textContent = list.length ? fillT(t.depGoesTo, {b: t['w_' + p]}) : '';
   };
   const renderReceipt = () => {
     $('dRc').innerHTML = (dep.preview ? '<img src="' + dep.preview + '" alt="">' : '') +
       '<button class="addph' + (dep.preview ? '' : '') + '" type="button" id="dPick"><svg aria-hidden="true"><use href="#i-cam"/></svg><span class="t">' + esc(dep.preview ? T[lang].depReceiptNew : T[lang].depReceiptAdd) + '</span></button>';
   };
   const openDeposit = async viaHash => {
-    dep.idem = newIdem(); dep.receipt = null; dep.preview = ''; $('dAmt').value = ''; $('dRef').value = ''; $('dAmt').classList.remove('bad');
+    dep.idem = newIdem(); dep.receipt = null; dep.preview = ''; $('dAmt').value = ''; $('dCmt').value = ''; $('dAmt').classList.remove('bad');
+    /* the person's ID goes into the comment of the bank transfer, so the admin sees whose money it is */
+    $('dCode').textContent = uid;
     renderReceipt();
     $('dvForm').scrollTop = 0;
     showOv(dv, 'topup', viaHash, $('dvBack'));
@@ -2095,6 +2115,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     const a = e.target.closest('[data-a]');
     if (a) { dep.acc = +a.dataset.a; setDepProv(dep.p); }
   });
+  $('dCodeCopy').addEventListener('click', () => copyText($('dCode').textContent, T[lang].codeCopied));
   $('dRc').addEventListener('click', e => { if (e.target.closest('#dPick')) $('dFile').click(); });
   $('dFile').addEventListener('change', async () => {
     const f = $('dFile').files[0];
@@ -2121,7 +2142,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     dep.busy = true; $('dSubmit').disabled = true;
     let r;
     /* the same key goes with every retry, so a lost answer never makes a second top-up */
-    try { r = await api('deposits', {provider: dep.p, amount, account_id: dep.acc, payer_ref: $('dRef').value, receipt: dep.receipt, idem: dep.idem}); }
+    try { r = await api('deposits', {provider: dep.p, amount, account_id: dep.acc, comment: $('dCmt').value, receipt: dep.receipt, idem: dep.idem}); }
     catch (x) { r = {ok: false, error: 'net'}; }
     dep.busy = false; $('dSubmit').disabled = false;
     if (!r.ok) return toast(moneyErr(r), true);
@@ -2130,38 +2151,60 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 
   /* ---------- withdrawal: the money is held at once, the admin of that wallet sends it to the card ---------- */
   const wd = {p: 'dc', idem: '', busy: false};
+  /* the banks of Tajikistan; a card of any other bank is typed in by hand */
+  const BANKS = ['dc', 'alif', 'amonat', 'eskhata', 'orien', 'spitamen', 'humo', 'imon', 'arvand', 'ibt', 'commerce', 'aktiv', 'vasl', 'freedom', 'rushd', 'icb', 'tijorat'];
+  const bankName = b => (BANKS.includes(b) ? T[lang]['bk_' + b] : b);
+  const fillBanks = () => {
+    const t = T[lang], v = $('wBank').value;
+    $('wBank').innerHTML = '<option value="">' + esc(t.wdBankPick) + '</option>' + BANKS.map(b => '<option value="' + b + '">' + esc(t['bk_' + b]) + '</option>').join('') + '<option value="other">' + esc(t.bk_other) + '</option>';
+    $('wBank').value = v;
+  };
+  const setBank = b => {
+    if (b && !BANKS.includes(b)) { $('wBank').value = 'other'; $('wBankOther').value = b; } else $('wBank').value = b || '';
+    $('wBankOther').hidden = $('wBank').value !== 'other';
+  };
+  const bankOf = () => ($('wBank').value === 'other' ? $('wBankOther').value.trim() : $('wBank').value);
+  $('wBank').addEventListener('change', () => {
+    $('wBank').classList.remove('bad'); $('wBankOther').hidden = $('wBank').value !== 'other';
+    if (!$('wBankOther').hidden) $('wBankOther').focus();
+  });
+  $('mAdmin').addEventListener('click', () => { location.href = '/admin'; });
   const setWdProv = p => {
     wd.p = p;
     document.querySelectorAll('#wProv [data-p]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === p)));
     const cards = W ? W.cards.filter(c => c.provider === p) : [];
-    $('wCards').innerHTML = cards.map(c => '<button type="button" data-n="' + esc(c.number) + '" data-h="' + esc(c.holder) + '">•••• ' + esc(c.number.slice(-4)) + '</button>').join('');
+    $('wCards').innerHTML = cards.map(c => '<button type="button" data-n="' + esc(c.number) + '" data-h="' + esc(c.holder) + '" data-b="' + esc(c.bank || '') + '">' + (c.bank ? esc(bankName(c.bank)) + ' ' : '') + '•••• ' + esc(c.number.slice(-4)) + '</button>').join('');
     $('wCards').hidden = !cards.length;
   };
   const openWithdraw = async viaHash => {
-    wd.idem = newIdem(); $('wAmt').value = ''; $('wAmt').classList.remove('bad'); $('wCard').classList.remove('bad'); $('wHolder').classList.remove('bad');
+    wd.idem = newIdem(); $('wAmt').value = ''; $('wAmt').classList.remove('bad'); $('wCard').classList.remove('bad'); $('wHolder').classList.remove('bad'); $('wBank').classList.remove('bad'); $('wBankOther').classList.remove('bad');
+    fillBanks();
     showOv(wv, 'withdraw', viaHash, $('wvBack'));
     setWdProv(wd.p);
     await loadWallets();
     setWdProv(wd.p);
     const c = W && W.cards.find(x => x.provider === wd.p);
-    if (c && !$('wCard').value) { $('wCard').value = groupNum(c.number); $('wHolder').value = c.holder; }
+    if (c && !$('wCard').value) { $('wCard').value = groupNum(c.number); $('wHolder').value = c.holder; setBank(c.bank); }
   };
   $('wProv').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) setWdProv(b.dataset.p); });
-  $('wCards').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { $('wCard').value = groupNum(b.dataset.n); $('wHolder').value = b.dataset.h; } });
+  $('wCards').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { $('wCard').value = groupNum(b.dataset.n); $('wHolder').value = b.dataset.h; setBank(b.dataset.b); } });
   $('wAll').addEventListener('click', () => { const w = W && W.wallets.find(x => x.provider === wd.p); if (w) $('wAmt').value = (w.balance / 100).toFixed(w.balance % 100 ? 2 : 0); });
   $('wvForm').addEventListener('submit', async e => {
     e.preventDefault();
     if (wd.busy) return;
     const t = T[lang], amount = parseSom($('wAmt').value), lim = W ? W.limits : {min: 100, max: 5000000};
     const card = $('wCard').value.replace(/\D/g, ''), holder = $('wHolder').value.trim();
-    const bad = {amt: !(amount >= lim.min && amount <= lim.max), card: !/^\d{9,19}$/.test(card), holder: holder.length < 2};
+    const bank = bankOf();
+    const bad = {amt: !(amount >= lim.min && amount <= lim.max), bank: bank.length < 2, card: !/^\d{9,19}$/.test(card), holder: holder.length < 2};
     $('wAmt').classList.toggle('bad', bad.amt); $('wCard').classList.toggle('bad', bad.card); $('wHolder').classList.toggle('bad', bad.holder);
+    $(($('wBank').value === 'other') ? 'wBankOther' : 'wBank').classList.toggle('bad', bad.bank);
     if (bad.amt) return toast(moneyErr({error: 'bad_amount'}), true);
+    if (bad.bank) return toast(t.e_bad_bank, true);
     if (bad.card) return toast(t.e_bad_card, true);
     if (bad.holder) return toast(t.e_bad_holder, true);
     wd.busy = true; $('wSubmit').disabled = true;
     let r;
-    try { r = await api('withdrawals', {provider: wd.p, amount, card_number: card, card_holder: holder, remember: $('wRemember').checked, idem: wd.idem}); }
+    try { r = await api('withdrawals', {provider: wd.p, amount, card_bank: bank, card_number: card, card_holder: holder, remember: $('wRemember').checked, idem: wd.idem}); }
     catch (x) { r = {ok: false, error: 'net'}; }
     wd.busy = false; $('wSubmit').disabled = false;
     if (!r.ok) return toast(moneyErr(r), true);

@@ -91,6 +91,12 @@ input.i:focus,select.i:focus,textarea.i:focus{border-color:var(--acc)}
 .msg .thumb{margin:6px 0 2px}
 .msys{margin:8px 4px;text-align:center;font-size:12px;color:var(--mut)}
 .pre{white-space:pre-wrap}
+.tabs [hidden]{display:none}
+.tbl .btn.small{white-space:nowrap}
+.chk2{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:15px}
+.chk2 input{width:20px;height:20px;accent-color:var(--acc)}
+.say{margin:10px 0 0;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:12px;background:#0b170b;white-space:pre-wrap}
+.say b{display:block;margin-bottom:2px;font-size:12px;color:var(--mut)}
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
 </style>
 </head>
@@ -135,6 +141,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       <button type="button" role="tab" data-tab="listings"><span data-t="tabListings"></span><span class="n" id="nList" hidden></span></button>
       <button type="button" role="tab" data-tab="disputes"><span data-t="tabDisputes"></span><span class="n" id="nDis" hidden></span></button>
       <button type="button" role="tab" data-tab="accounts" data-t="tabAccounts"></button>
+      <button type="button" role="tab" data-tab="admins" id="tabAdmins" data-t="tabAdmins" hidden></button>
       <button type="button" role="tab" data-tab="logs" data-t="tabLogs"></button>
     </nav>
     <div id="view"></div>
@@ -219,10 +226,13 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   const renderWho = () => {
     if (!me) { $('who').hidden = true; return; }
     $('who').hidden = false;
-    $('who').innerHTML = esc(me.name) + ' · ' + esc(me.id) + ' ' + me.roles.map(r => '<span class="chip">' + esc(tr('role_' + r)) + '</span>').join(' ');
+    /* the owner and an admin with all rights get one chip: the rest is included */
+    const shown = me.roles.includes('owner') ? ['owner'] : me.roles.includes('full') ? ['full'] : me.roles.filter(r => r !== 'manage');
+    $('who').innerHTML = esc(me.name) + ' · ' + esc(me.id) + ' ' + shown.map(r => '<span class="chip">' + esc(tr('role_' + r)) + '</span>').join(' ');
   };
   const enter = () => {
     $('loginView').hidden = true; $('panel').hidden = false; $('outBtn').hidden = false;
+    $('tabAdmins').hidden = !me.roles.includes('manage');   /* the owner and admins with all rights add and remove admins */
     apply(); route(); refreshCounts();
   };
 
@@ -249,7 +259,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   const render = () => {
     gen++;
     document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    ({overview: renderOverview, deposits: renderDeposits, withdrawals: renderWithdrawals, listings: renderListings, disputes: renderDisputes, accounts: renderAccounts, logs: renderLogs}[tab] || renderOverview)();
+    ({overview: renderOverview, deposits: renderDeposits, withdrawals: renderWithdrawals, listings: renderListings, disputes: renderDisputes, accounts: renderAccounts, admins: renderAdmins, logs: renderLogs}[tab] || renderOverview)();
   };
   /* a fresh element each time, so handlers from the previous screen do not pile up */
   const view = html => { const v = $('view'), n = v.cloneNode(false); v.replaceWith(n); n.innerHTML = html; };
@@ -311,12 +321,14 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       '<div class="card' + (focus === d.id ? ' hl' : '') + '" id="c-' + esc(d.id) + '"><div class="ch"><span class="id">' + esc(d.id) + '</span><span class="st ' + d.status + '">' + esc(tr('st_' + d.status)) + '</span><span class="amt">' + money(d.amount) + '</span></div>' +
       '<dl class="kv"><dt>' + esc(tr('user')) + '</dt><dd>' + esc(d.user_name) + ' · ' + esc(d.user_id) + (d.user_tg ? ' · @' + esc(d.user_tg) : '') + '</dd>' +
       '<dt>' + esc(tr('wallet')) + '</dt><dd>' + esc(wallet(d.provider)) + '</dd>' +
-      '<dt>' + esc(tr('paidTo')) + '</dt><dd class="mono">' + esc(d.account || '—') + ' · ' + esc(d.account_holder || '') + '</dd>' +
+      '<dt>' + esc(tr('paidTo')) + '</dt><dd><span class="mono">' + esc(d.account ? d.account.replace(/(\d{4})(?=\d)/g, '$1 ') : '—') + '</span> · ' + esc(d.account_holder || '') + '</dd>' +
+      '<dt>' + esc(tr('bankCode')) + '</dt><dd class="mono"><b>' + esc(d.user_id) + '</b></dd>' +
       (d.payer_ref ? '<dt>' + esc(tr('payerRef')) + '</dt><dd>' + esc(d.payer_ref) + '</dd>' : '') +
       '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(d.created_at)) + '</dd>' +
       (d.status === 'approved' && d.credited !== d.amount ? '<dt>' + esc(tr('credited')) + '</dt><dd><b>' + money(d.credited) + '</b></dd>' : '') +
       (d.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(d.reject_reason) + '</dd>' : '') +
       (d.decided_by ? '<dt>' + esc(tr('decidedBy')) + '</dt><dd>' + esc(d.decided_by) + '</dd>' : '') + '</dl>' +
+      (d.comment ? '<div class="say"><b>💬 ' + esc(tr('customerComment')) + '</b>' + esc(d.comment) + '</div>' : '') +
       (d.receipt ? '<img class="thumb" data-receipt="' + esc(d.receipt) + '" alt="' + esc(tr('receipt')) + '">' : '') +
       (d.status === 'pending' && me.roles.includes(d.provider) ? '<div class="acts"><button class="btn" type="button" data-ok="' + esc(d.id) + '">' + esc(tr('approve')) + '</button><button class="btn bad" type="button" data-no="' + esc(d.id) + '">' + esc(tr('reject')) + '</button></div>' : '') +
       '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
@@ -340,7 +352,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   const closeSheet = () => { $('sheet').hidden = true; $('sheetBody').innerHTML = ''; };
   $('sheet').addEventListener('click', e => { if (e.target === $('sheet') || e.target.closest('[data-close]')) closeSheet(); });
   const approveSheet = d => sheet(
-    '<h3>' + esc(tr('approve')) + ' · ' + esc(d.id) + '</h3><p class="warn">' + esc(tr('creditedHint')) + '</p>' +
+    '<h3>' + esc(tr('approve')) + ' · ' + esc(d.id) + '</h3>' + '<p class="muted">' + (d.account ? esc(tr('paidTo')) + ': <b>' + esc('•••• ' + d.account.slice(-4)) + '</b> · ' : '') + esc(tr('bankCode')) + ': <b class="mono">' + esc(d.user_id) + '</b></p>' +
+    '<p class="warn">' + esc(tr('creditedHint')) + '</p>' +
     '<label class="f" for="sAmt">' + esc(tr('credited')) + ' (' + esc(site('cur')) + ')</label><input class="i" id="sAmt" inputmode="decimal" value="' + (d.amount / 100) + '">' +
     '<label class="f" for="sNote">' + esc(tr('note')) + '</label><input class="i" id="sNote" maxlength="200">' +
     '<p class="muted" id="sSum"></p><p class="err" id="sErr"></p>' +
@@ -373,6 +386,18 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     });
 
   /* ---------- withdrawals ---------- */
+  /* bank names come in the admin's language; a bank typed in by hand stays as typed */
+  const bankName = b => (b ? (((I[lang] || {}).site || {})['bk_' + b] || b) : '');
+  /* where the money of a withdrawal came from; a sale has its deal chat to read before paying */
+  const SRC = {escrow_release: 'sale', deposit: 'deposit', escrow_refund: 'refund', withdrawal_return: 'return'};
+  const sourcesHtml = w => {
+    if (!w.sources) return '';
+    const sale = w.sources.some(s => s.kind === 'escrow_release');
+    return '<h2>' + esc(tr('wdSources')) + '</h2>' + (w.sources.length ? '<table class="tbl"><tbody>' + w.sources.map(s =>
+      '<tr><td>' + esc(tr('src_' + (SRC[s.kind] || 'other'))) + '<br><span class="muted">' + esc(s.ref || '') + (s.listing_id ? ' · ' + esc(s.listing_id) : '') + (s.other ? ' · ' + esc(s.other) : '') + ' · ' + esc(when(s.at)) + '</span></td>' +
+      '<td class="r">' + money(s.amount) + (s.kind === 'escrow_release' || s.kind === 'escrow_refund' ? '<br><button class="btn sec small" type="button" data-chatp="' + esc(s.ref) + '">' + esc(tr('openChat')) + '</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '') +
+      (sale ? '<p class="muted">' + esc(tr('checkChatHint')) + '</p>' : '<p class="warn">' + esc(tr('noSaleNote')) + '</p>');
+  };
   const renderWithdrawals = async () => {
     const g0 = gen;
     const r = await api('withdrawals?status=' + filter.withdrawals);
@@ -383,6 +408,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       return '<div class="card' + (w.late ? ' late' : '') + (focus === w.id ? ' hl' : '') + '" id="c-' + esc(w.id) + '"><div class="ch"><span class="id">' + esc(w.id) + '</span><span class="st ' + w.status + '">' + esc(tr('st_' + w.status)) + '</span><span class="amt">' + money(w.amount) + '</span></div>' +
         '<dl class="kv"><dt>' + esc(tr('user')) + '</dt><dd>' + esc(w.user_name) + ' · ' + esc(w.user_id) + (w.user_tg ? ' · @' + esc(w.user_tg) : '') + '</dd>' +
         '<dt>' + esc(tr('wallet')) + '</dt><dd>' + esc(wallet(w.provider)) + '</dd>' +
+        (w.card_bank ? '<dt>' + esc(tr('cardBank')) + '</dt><dd><b>' + esc(bankName(w.card_bank)) + '</b></dd>' : '') +
         '<dt>' + esc(tr('card')) + '</dt><dd class="mono"><b>' + esc(w.card.replace(/(\d{4})(?=\d)/g, '$1 ')) + '</b> <button class="btn sec small" type="button" data-copy="' + esc(w.card) + '">' + esc(tr('copy')) + '</button></dd>' +
         '<dt>' + esc(tr('holder')) + '</dt><dd>' + esc(w.card_holder) + '</dd>' +
         (w.sale_id ? '<dt>' + esc(tr('sale')) + '</dt><dd>' + esc(w.sale_id) + (w.sale_date ? ' · ' + esc(when(w.sale_date)) : '') + '</dd>' : '') +
@@ -390,14 +416,15 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
         (w.paid_ref ? '<dt>' + esc(tr('paidRef')) + '</dt><dd>' + esc(w.paid_ref) + '</dd>' : '') +
         (w.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(w.reject_reason) + '</dd>' : '') +
         (w.decided_by ? '<dt>' + esc(tr('decidedBy')) + '</dt><dd>' + esc(w.decided_by) + '</dd>' : '') + '</dl>' +
-        (w.late ? '<p class="warn">' + esc(tr('late')) + '</p>' : '') +
+        (w.late ? '<p class="warn">' + esc(tr('late')) + '</p>' : '') + sourcesHtml(w) +
         (w.status === 'pending' && me.roles.includes(w.provider) ? '<div class="acts"><button class="btn" type="button" data-paid="' + esc(w.id) + '">' + esc(tr('markPaid')) + '</button><button class="btn bad" type="button" data-no="' + esc(w.id) + '">' + esc(tr('reject')) + '</button></div>' : '') +
         '</div>';
     }).join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
     onSeg(v => { filter.withdrawals = v; renderWithdrawals(); });
     const byId = id => r.items.find(x => x.id === id);
     $('view').addEventListener('click', async e => {
-      const c = e.target.closest('[data-copy]'), p = e.target.closest('[data-paid]'), n = e.target.closest('[data-no]');
+      const c = e.target.closest('[data-copy]'), p = e.target.closest('[data-paid]'), n = e.target.closest('[data-no]'), ch = e.target.closest('[data-chatp]');
+      if (ch) chatSheet({purchase_id: ch.dataset.chatp});
       if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast(tr('copied')); } catch (x) { toast(c.dataset.copy); } }
       if (p) paidSheet(byId(p.dataset.paid));
       if (n) rejectSheet('withdrawals/reject', byId(n.dataset.no), renderWithdrawals);
@@ -582,7 +609,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
         '<label class="f" for="aNum">' + esc(tr('number')) + '</label><input class="i mono" id="aNum" inputmode="numeric" maxlength="23">' +
         '<label class="f" for="aHold">' + esc(tr('holder')) + '</label><input class="i" id="aHold" maxlength="80">' +
         '<label class="f" for="aNote">' + esc(tr('note')) + '</label><input class="i" id="aNote" maxlength="200">' +
-        '<p class="err" id="aErr"></p><button class="btn">' + esc(tr('add')) + '</button></form>' : ''));
+        '<p class="muted">' + esc(tr('replaceHint')) + '</p><p class="err" id="aErr"></p><button class="btn">' + esc(tr('setNumber')) + '</button></form>' : ''));
     $('view').addEventListener('click', async e => {
       const b = e.target.closest('[data-off]');
       if (!b) return;
@@ -596,6 +623,50 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       toast(tr('done')); renderAccounts();
     });
   };
+
+  /* ---------- admins: the owner (and admins with all rights) add people with all rights, or as admins of Balance 1,
+     Balance 2 or listings and disputes; nobody can remove the owner ---------- */
+  const renderAdmins = async () => {
+    const g0 = gen;
+    const r = await api('admins');
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view('<p class="muted" style="margin-top:12px">' + esc(tr('adminsHint')) + '</p>' + r.items.map(a =>
+      '<div class="card"><div class="ch"><span class="id">' + esc(a.name || 'Telegram ' + a.tg_id) + '</span><span class="muted">' + (a.id ? esc(a.id) + (a.tg_username ? ' · @' + esc(a.tg_username) : '') : esc(tr('notSignedUp'))) + '</span></div>' +
+      '<table class="tbl"><tbody>' + a.roles.map(x => '<tr><td><span class="chip">' + esc(tr('role_' + x.role)) + '</span><br><span class="muted">' +
+        esc(x.from === 'settings' ? tr('fromSettings') : tr('addedBy', {name: x.by || '—'}) + ' · ' + when(x.at)) + '</span></td><td class="r">' +
+        (x.from === 'panel' && !a.owner ? '<button class="btn bad small" type="button" data-rmu="' + esc(a.id) + '" data-rmr="' + esc(x.role) + '">' + esc(tr('removeAdmin')) + '</button>' : '') + '</td></tr>').join('') + '</tbody></table>' +
+        (a.owner ? '<p class="muted" style="margin:8px 0 0">🔒 ' + esc(tr('ownerLocked')) + '</p>' : '') + '</div>').join('') +
+      '<h2>' + esc(tr('addAdmin')) + '</h2><form id="fad" class="card"><label class="f" for="adWho">' + esc(tr('adminWho')) + '</label><input class="i" id="adWho" maxlength="80" autocomplete="off">' +
+      '<p class="muted">' + esc(tr('adminWhoHint')) + '</p><label class="f">' + esc(tr('adminRolesL')) + '</label>' +
+      '<label class="chk2"><input type="checkbox" value="full" id="adFull"> <b>' + esc(tr('role_full')) + '</b></label><p class="muted" style="margin:0 0 8px 30px">' + esc(tr('fullHint')) + '</p>' +
+      ['dc', 'alif', 'market'].map(x => '<label class="chk2"><input type="checkbox" class="adPart" value="' + x + '"> ' + esc(x === 'market' ? tr('role_market') : wallet(x)) + '</label>').join('') +
+      '<p class="err" id="adErr"></p><button class="btn">' + esc(tr('makeAdmin')) + '</button></form>');
+    $('view').addEventListener('click', e => {
+      const b = e.target.closest('[data-rmu]');
+      if (b) removeAdminSheet(b.dataset.rmu, b.dataset.rmr, r.items.find(x => x.id === b.dataset.rmu));
+    });
+    $('adFull').addEventListener('change', () => {   /* all rights hold the rest: the other boxes show it */
+      document.querySelectorAll('#fad .adPart').forEach(x => { x.checked = $('adFull').checked; x.disabled = $('adFull').checked; });
+    });
+    $('fad').addEventListener('submit', async e => {
+      e.preventDefault();
+      const roles = [...document.querySelectorAll('#fad input[type=checkbox]:checked')].map(x => x.value);
+      const x = await api('admins/add', {who: $('adWho').value, roles});
+      if (!x.ok) { $('adErr').textContent = errText(x); return; }
+      toast(tr('done')); renderAdmins();
+    });
+  };
+  const removeAdminSheet = (uid, role, a) => sheet('<h3>' + esc(tr('removeAdmin')) + '</h3><p>' + esc(tr('removeAdminQ', {name: (a && a.name) || uid, role: tr('role_' + role)})) + '</p><p class="err" id="sErr"></p>' +
+    '<div class="acts"><button class="btn bad" id="sGo" type="button">' + esc(tr('removeAdmin')) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+      $('sGo').addEventListener('click', async () => {
+        $('sGo').disabled = true;
+        const r = await api('admins/remove', {user_id: uid, role});
+        $('sGo').disabled = false;
+        if (!r.ok) { $('sErr').textContent = errText(r); return; }
+        closeSheet(); toast(tr('done')); renderAdmins();
+      });
+    });
 
   /* ---------- logs ---------- */
   const renderLogs = async () => {

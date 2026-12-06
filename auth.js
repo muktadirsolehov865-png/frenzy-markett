@@ -3,7 +3,8 @@
    - an account is made only through the bot: the person types a password on the site, opens t.me/<bot>?start=<code>,
      taps Start and shares their phone number; the account name is their Telegram name
    - they log in on the site with that phone number or @username and the password
-   - admins are named by Telegram ID in the server settings (ADMIN_DC, ADMIN_ALIF): nobody can become an admin from the site;
+   - admins are named by Telegram ID in the server settings (ADMIN_ID is the owner, ADMIN_DC, ADMIN_ALIF) or added in the panel
+     by the owner or an admin with all rights; nobody can make himself an admin from the site;
      an admin signs in to the panel with the password and a one-time code the bot sends them */
 const crypto = require('crypto');
 const {promisify} = require('util');
@@ -92,11 +93,23 @@ const tgName = f => ([f.first_name, f.last_name].filter(Boolean).join(' ').trim(
 
 const ADMIN_DC = () => String(process.env.ADMIN_DC || '').trim();
 const ADMIN_ALIF = () => String(process.env.ADMIN_ALIF || '').trim();
-const rolesOf = u => {
-  const r = [];
-  if (u && ADMIN_DC() && String(u.tg_id) === ADMIN_DC()) r.push('dc');
-  if (u && ADMIN_ALIF() && String(u.tg_id) === ADMIN_ALIF()) r.push('alif');
-  return r;
+const OWNER = () => String(process.env.ADMIN_ID || '').trim();
+const ROLE_ORDER = ['owner', 'full', 'manage', 'dc', 'alif', 'market'];
+const EVERYTHING = ['manage', 'dc', 'alif', 'market'];
+/* roles come from the server settings (ADMIN_DC, ADMIN_ALIF; ADMIN_ID is the owner) and from the panel (admin_roles).
+   The owner and an admin with all rights ('full') may do everything, adding and removing admins too ('manage', never stored);
+   the only difference: nobody can take the owner's rights away, because they come from the settings.
+   Roles are read on every request, so taking a role away works at once */
+const isOwner = u => !!(u && OWNER() && String(u.tg_id) === OWNER());
+const rolesOf = async u => {
+  if (!u) return [];
+  const r = new Set(), tg = String(u.tg_id);
+  if (ADMIN_DC() && tg === ADMIN_DC()) r.add('dc');
+  if (ADMIN_ALIF() && tg === ADMIN_ALIF()) r.add('alif');
+  if (isOwner(u)) r.add('owner');
+  for (const row of (await q().query('SELECT role FROM admin_roles WHERE user_id = $1', [u.id])).rows) r.add(row.role);
+  if (r.has('owner') || r.has('full')) EVERYTHING.forEach(x => r.add(x));
+  return ROLE_ORDER.filter(x => r.has(x));
 };
 
 const pub = u => ({id: u.id, name: u.name, tg: u.tg_username ? '@' + u.tg_username : null, phone: u.phone ? showPhone(u.phone) : null,
@@ -152,7 +165,7 @@ const sessionUser = async (req, kind = 'user') => {
   const u = (await q().query('SELECT u.*, s.seen_at AS s_seen FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.kind = $2 AND s.expires_at > now()',
     [sha(tk), kind])).rows[0];
   if (!u || u.blocked) return null;
-  if (kind === 'admin' && !rolesOf(u).length) return null;   /* the role was taken away in the settings: the session ends */
+  if (kind === 'admin' && !(await rolesOf(u)).length) return null;   /* the role was taken away: the session ends */
   /* people who keep coming back stay signed in */
   if (kind === 'user' && now() - +new Date(u.s_seen) > DAY)
     await q().query("UPDATE sessions SET seen_at = now(), expires_at = now() + interval '90 days' WHERE token_hash = $1", [sha(tk)]);
@@ -352,9 +365,10 @@ const adminLogin = async (b, ip) => {
   if (tooMany('alogin ' + ip, 20, 10 * MIN, false)) return {status: 429, body: {error: 'too_many'}};
   const u = await findLogin(b.login);
   const v = await verifyPassword(String(b.pass || '').slice(0, 200), u && u.pass_hash);
-  if (!v.ok || u.blocked || !rolesOf(u).length) {
+  const roles = u ? await rolesOf(u) : [];
+  if (!v.ok || u.blocked || !roles.length) {
     tooMany('alogin ' + ip, 20);
-    audit(u ? u.id : null, 'admin.login_failed', ip, {admin: !!(u && rolesOf(u).length)});
+    audit(u ? u.id : null, 'admin.login_failed', ip, {admin: roles.length > 0});
     return {status: 401, body: {error: 'bad_login'}};
   }
   if (!tgm.state.name) return {status: 503, body: {error: 'no_bot'}};
@@ -376,14 +390,15 @@ const adminVerify = async (b, ip) => {
   }
   adminCodes.delete(String(b.challenge));
   const u = await userById(c.uid);
-  if (!u || u.blocked || !rolesOf(u).length) return {status: 401, body: {error: 'bad_login'}};
-  audit(u.id, 'admin.login', ip, {roles: rolesOf(u)});
-  return {status: 200, body: {token: await openSession(u.id, 'admin'), admin: {id: u.id, name: u.name, roles: rolesOf(u), lang: u.lang}}};
+  const roles = u ? await rolesOf(u) : [];
+  if (!u || u.blocked || !roles.length) return {status: 401, body: {error: 'bad_login'}};
+  audit(u.id, 'admin.login', ip, {roles});
+  return {status: 200, body: {token: await openSession(u.id, 'admin'), admin: {id: u.id, name: u.name, roles, lang: u.lang}}};
 };
 
 module.exports = {
   initPasswords, hashPassword, verifyPassword, useArgon2, argonOk: () => argonOk,
-  normPhone, showPhone, pub, rolesOf, userById, userByTg, findLogin, createUser, setLang, setPassword,
+  normPhone, showPhone, pub, rolesOf, isOwner, userById, userByTg, findLogin, createUser, setLang, setPassword,
   openSession, sessionUser, closeSession, tokenOf, audit, tooMany, sweep,
   startAuth, authStatus, useLink, onMessage, login, adminLogin, adminVerify, sha, rnd
 };

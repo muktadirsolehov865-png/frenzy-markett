@@ -70,6 +70,7 @@ const fill = (lang, params, forAdmin) => {
   const out = {...params};
   for (const k of ['amount', 'credited', 'price', 'total']) if (typeof params[k] === 'number') out[k] = money(params[k], lang);
   if (params.provider) out.wallet = t(lang, (forAdmin ? 'admin.w_' : 'site.w_') + params.provider);
+  if (params.bank) out.bank = BANK_CODES.includes(params.bank) ? t(lang, 'site.bk_' + params.bank) : params.bank;
   return out;
 };
 const tellUser = (u, kind, params) => {
@@ -78,16 +79,26 @@ const tellUser = (u, kind, params) => {
   const site = SITE_URL();
   return tgm.say(u.tg_id, text, site ? {inline_keyboard: [[{text: t(u.lang, 'bot.openBtn'), url: site}]]} : null);
 };
-const adminIds = provider => {
+const adminIdsEnv = provider => {
   const ids = [];
   if ((!provider || provider === 'dc') && process.env.ADMIN_DC) ids.push(String(process.env.ADMIN_DC).trim());
   if ((!provider || provider === 'alif') && process.env.ADMIN_ALIF) ids.push(String(process.env.ADMIN_ALIF).trim());
   return [...new Set(ids)].filter(x => /^-?\d+$/.test(x)).map(Number);
 };
+/* everyone who looks after this balance: from the settings, the owner (who sees everything), and those added in the panel
+   (admins with all rights are told about everything) */
+const adminIds = async provider => {
+  const ids = new Set(adminIdsEnv(provider));   /* Telegram IDs as numbers, so nobody is told twice */
+  const own = String(process.env.ADMIN_ID || '').trim();
+  if (/^-?\d+$/.test(own)) ids.add(Number(own));
+  const roles = provider ? [provider, 'full'] : ['full', 'dc', 'alif', 'market'];
+  for (const r of (await db.get().query("SELECT DISTINCT u.tg_id FROM admin_roles a JOIN users u ON u.id = a.user_id WHERE a.role = ANY(string_to_array($1, ',')) AND NOT u.blocked", [roles.join(',')])).rows) ids.add(Number(r.tg_id));
+  return [...ids];
+};
 /* admins are told in their own language, with a button to the panel */
 const tellAdmins = async (provider, kind, params, hash) => {
   if (!tgm.enabled) return;
-  for (const tgId of adminIds(provider)) {
+  for (const tgId of await adminIds(provider)) {
     const a = (await db.get().query('SELECT lang FROM users WHERE tg_id = $1', [tgId])).rows[0];
     const L = a ? a.lang : 'tg';
     const site = SITE_URL();
@@ -144,12 +155,16 @@ const walletsOf = async uid => {
 let heldOf = async () => ({});   /* the market stage tells how much is held in deals */
 const setHeldOf = fn => { heldOf = fn; };
 
-const pubDeposit = d => ({id: d.id, provider: d.provider, amount: d.amount, credited: d.credited, status: d.status, payer_ref: d.payer_ref,
+const pubDeposit = d => ({id: d.id, provider: d.provider, amount: d.amount, credited: d.credited, status: d.status, payer_ref: d.payer_ref, comment: d.comment || '',
   reject_reason: d.reject_reason, created_at: d.created_at, decided_at: d.decided_at, receipt: d.receipt_key || null});
-const pubWithdrawal = w => ({id: w.id, provider: w.provider, amount: w.amount, status: w.status, card: '•••• ' + w.card_number.slice(-4), card_holder: w.card_holder,
+const pubWithdrawal = w => ({id: w.id, provider: w.provider, amount: w.amount, status: w.status, card: '•••• ' + w.card_number.slice(-4), card_holder: w.card_holder, card_bank: w.card_bank || null,
   sale_id: w.sale_id, paid_ref: w.paid_ref, reject_reason: w.reject_reason, created_at: w.created_at, decided_at: w.decided_at});
 const idemOk = s => typeof s === 'string' && /^[\w-]{8,80}$/.test(s);
 const cleanText = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+/* the banks of Tajikistan whose cards people get money on (anything else is typed in by hand) */
+const BANK_CODES = ['dc', 'alif', 'amonat', 'eskhata', 'orien', 'spitamen', 'humo', 'imon', 'arvand', 'ibt', 'commerce', 'aktiv', 'vasl', 'freedom', 'rushd', 'icb', 'tijorat'];
+/* "•••• 5678": which number the money was sent to */
+const cardLabel = a => '•••• ' + String(a.number).slice(-4);
 
 /* ---------- top-ups ---------- */
 const createDeposit = async (u, b) => {
@@ -160,7 +175,9 @@ const createDeposit = async (u, b) => {
   const p = db.get();
   const old = (await p.query('SELECT d.*, f.key AS receipt_key FROM deposits d LEFT JOIN files f ON f.id = d.receipt_file WHERE d.user_id = $1 AND d.idem_key = $2', [u.id, b.idem])).rows[0];
   if (old) return {deposit: pubDeposit(old), repeated: true};
-  const acc = (await p.query("SELECT id FROM payment_accounts WHERE id = $1 AND owner = 'site' AND provider = $2 AND active", [+b.account_id || 0, provider])).rows[0];
+  /* the number may have just been replaced by the admin while the person was paying to it: the money still went
+     to the admin's card, and the admin checks it in the bank anyway, so the request is taken */
+  const acc = (await p.query("SELECT id, number FROM payment_accounts WHERE id = $1 AND owner = 'site' AND provider = $2", [+b.account_id || 0, provider])).rows[0];
   if (!acc) fail(400, 'bad_account');
   const file = b.receipt ? await fileOf(String(b.receipt)) : null;
   if (!file || file.owner_id !== u.id || file.purpose !== 'receipt') fail(400, 'need_receipt');
@@ -168,16 +185,34 @@ const createDeposit = async (u, b) => {
   if (open >= 5) fail(429, 'too_many_pending');
   let d;
   try {
-    d = (await p.query('INSERT INTO deposits (user_id, provider, amount, account_id, payer_ref, receipt_file, idem_key) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
-      [u.id, provider, amount, acc.id, cleanText(b.payer_ref, 120) || null, file.id, b.idem])).rows[0];
+    d = (await p.query('INSERT INTO deposits (user_id, provider, amount, account_id, payer_ref, receipt_file, idem_key, comment) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+      [u.id, provider, amount, acc.id, cleanText(b.payer_ref, 120) || null, file.id, b.idem, cleanText(b.comment, 500) || null])).rows[0];
   } catch (e) {
     if (e.code !== '23505') throw e;   /* the same request twice at the same moment */
     d = (await p.query('SELECT * FROM deposits WHERE user_id = $1 AND idem_key = $2', [u.id, b.idem])).rows[0];
     return {deposit: pubDeposit({...d, receipt_key: file.key}), repeated: true};
   }
   auth.audit(u.id, 'deposit.request', null, {id: d.id, provider, amount});
-  tellAdmins(provider, 'adminDeposit', {id: d.id, amount, provider, user: u.name + ' (' + u.id + ')'}, 'deposit/' + d.id).catch(e => console.error('admin notice: ' + e.message));
+  tellAdmins(provider, 'adminDeposit', {id: d.id, amount, provider, user: u.name + ' (' + u.id + ')', code: u.id, card: cardLabel(acc), note: d.comment ? '\n💬 ' + d.comment : ''}, 'deposit/' + d.id).catch(e => console.error('admin notice: ' + e.message));
   return {deposit: pubDeposit({...d, receipt_key: file.key})};
+};
+
+/* the money in a wallet before a withdrawal, newest first, until it covers the amount: sales, top-ups, refunds */
+const sourcesOf = async w => {
+  const p = db.get();
+  const rows = (await p.query(`SELECT e.amount, t.kind, t.ref_id, t.created_at FROM ledger_entries e
+      JOIN wallets wl ON wl.id = e.wallet_id JOIN ledger_tx t ON t.id = e.tx_id
+      WHERE wl.user_id = $1 AND wl.provider = $2 AND wl.kind = 'user' AND e.amount > 0 AND t.id < $3
+      ORDER BY t.id DESC LIMIT 40`, [w.user_id, w.provider, w.hold_tx])).rows;
+  const out = []; let sum = 0;
+  for (const r of rows) { out.push({kind: r.kind, ref: r.ref_id, amount: r.amount, at: r.created_at}); sum += r.amount; if (sum >= w.amount) break; }
+  const deals = out.filter(s => s.kind === 'escrow_release' || s.kind === 'escrow_refund').map(s => s.ref);
+  if (deals.length) {
+    const info = new Map((await p.query(`SELECT pu.id, pu.listing_id, b.name AS buyer, s.name AS seller FROM purchases pu JOIN users b ON b.id = pu.buyer_id JOIN users s ON s.id = pu.seller_id
+      WHERE pu.id = ANY(string_to_array($1, ','))`, [deals.join(',')])).rows.map(r => [r.id, r]));
+    for (const s of out) { const i = info.get(s.ref); if (i) { s.listing_id = i.listing_id; s.other = s.kind === 'escrow_release' ? i.buyer : i.seller; } }
+  }
+  return out;
 };
 
 const approveDeposit = async (admin, roles, b) => {
@@ -227,7 +262,8 @@ const createWithdrawal = async (u, b) => {
   if (!PROVIDERS.includes(provider)) fail(400, 'bad_provider');
   if (!isAmount(amount)) fail(400, 'bad_amount', {min: MIN_AMOUNT, max: MAX_AMOUNT});
   if (!idemOk(b.idem)) fail(400, 'bad_idem');
-  const card = String(b.card_number || '').replace(/\D/g, ''), holder = cleanText(b.card_holder, 80);
+  const card = String(b.card_number || '').replace(/\D/g, ''), holder = cleanText(b.card_holder, 80), bank = cleanText(b.card_bank, 40);
+  if (bank.length < 2) fail(400, 'bad_bank');
   if (!/^\d{9,19}$/.test(card)) fail(400, 'bad_card');
   if (holder.length < 2) fail(400, 'bad_holder');
   const sale = b.sale_id ? await saleCheck(u.id, String(b.sale_id), provider) : null;
@@ -242,10 +278,13 @@ const createWithdrawal = async (u, b) => {
       const id = (await x.one("SELECT 'W-' || lpad(nextval('withdrawal_no')::text, 6, '0') AS id")).id;
       const txId = await post(x, {kind: 'withdrawal_hold', refType: 'withdrawal', refId: id, idem: 'withdrawal:' + u.id + ':' + b.idem, actor: u.id,
         entries: [{wallet: uw.id, provider, amount: -amount}, {wallet: await sysWallet(x, 'payout', provider), provider, amount}]});
-      const r = await x.one('INSERT INTO withdrawals (id, user_id, provider, amount, card_number, card_holder, sale_id, idem_key, hold_tx) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
-        [id, u.id, provider, amount, card, holder, sale ? sale.id : null, b.idem, txId]);
-      if (b.remember) await x.query("INSERT INTO payment_accounts (owner, user_id, provider, number, holder, created_by) SELECT 'user', $1, $2, $3, $4, $1 WHERE NOT EXISTS (SELECT 1 FROM payment_accounts WHERE owner = 'user' AND user_id = $1 AND provider = $2 AND number = $3 AND active)",
-        [u.id, provider, card, holder]);
+      const r = await x.one('INSERT INTO withdrawals (id, user_id, provider, amount, card_number, card_holder, card_bank, sale_id, idem_key, hold_tx) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *',
+        [id, u.id, provider, amount, card, holder, bank, sale ? sale.id : null, b.idem, txId]);
+      if (b.remember) {
+        await x.query("UPDATE payment_accounts SET holder = $4, bank = $5 WHERE owner = 'user' AND user_id = $1 AND provider = $2 AND number = $3 AND active", [u.id, provider, card, holder, bank]);
+        await x.query("INSERT INTO payment_accounts (owner, user_id, provider, number, holder, bank, created_by) SELECT 'user', $1, $2, $3, $4, $5, $1 WHERE NOT EXISTS (SELECT 1 FROM payment_accounts WHERE owner = 'user' AND user_id = $1 AND provider = $2 AND number = $3 AND active)",
+          [u.id, provider, card, holder, bank]);
+      }
       return r;
     });
   } catch (e) {
@@ -255,7 +294,7 @@ const createWithdrawal = async (u, b) => {
     return {withdrawal: pubWithdrawal(r), repeated: true};
   }
   auth.audit(u.id, 'withdrawal.request', null, {id: w.id, provider, amount});
-  tellAdmins(provider, 'adminWithdrawal', {id: w.id, amount, provider, user: u.name + ' (' + u.id + ')'}, 'withdrawal/' + w.id).catch(e => console.error('admin notice: ' + e.message));
+  tellAdmins(provider, 'adminWithdrawal', {id: w.id, amount, provider, bank, card: '•••• ' + card.slice(-4), user: u.name + ' (' + u.id + ')'}, 'withdrawal/' + w.id).catch(e => console.error('admin notice: ' + e.message));
   return {withdrawal: pubWithdrawal(w)};
 };
 
@@ -391,7 +430,7 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
   userRoute('GET /api/wallets', {auth: true}, wrap(async c => {
     const p = db.get();
     const accounts = (await p.query("SELECT id, provider, number, holder, note FROM payment_accounts WHERE owner = 'site' AND active ORDER BY id")).rows;
-    const cards = (await p.query("SELECT id, provider, number, holder FROM payment_accounts WHERE owner = 'user' AND user_id = $1 AND active ORDER BY id DESC", [c.user.id])).rows;
+    const cards = (await p.query("SELECT id, provider, number, holder, bank FROM payment_accounts WHERE owner = 'user' AND user_id = $1 AND active ORDER BY id DESC", [c.user.id])).rows;
     return [200, {wallets: await walletsOf(c.user.id), accounts, cards, limits: {min: MIN_AMOUNT, max: MAX_AMOUNT}}];
   }));
   userRoute('GET /api/wallets/history', {auth: true}, wrap(async c => {
@@ -449,9 +488,12 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
       FROM withdrawals w JOIN users u ON u.id = w.user_id LEFT JOIN users dd ON dd.id = w.decided_by
       WHERE w.provider = ANY(string_to_array($1, ',')) AND ($2 = 'all' OR w.status = $2) ORDER BY w.created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 100`, [provs.join(','), status])).rows;
     const saleDates = await saleDatesOf(rows.map(r => r.sale_id).filter(Boolean));
-    /* the admin sees the full card number: they need it to send the money */
-    return [200, {items: rows.map(w => ({...pubWithdrawal(w), card: w.card_number, user_id: w.user_id, user_name: w.user_name, user_tg: w.tg_username, decided_by: w.decided_name,
-      sale_date: saleDates[w.sale_id] || null, late: w.status === 'pending' && Date.now() - +new Date(w.created_at) > LATE_MS}))}];
+    /* the admin sees the full card number: they need it to send the money; and where the money came from,
+       with the deal chats of the sales, so they can check the sale went well before paying */
+    const items = [];
+    for (const w of rows) items.push({...pubWithdrawal(w), card: w.card_number, user_id: w.user_id, user_name: w.user_name, user_tg: w.tg_username, decided_by: w.decided_name,
+      sale_date: saleDates[w.sale_id] || null, late: w.status === 'pending' && Date.now() - +new Date(w.created_at) > LATE_MS, sources: await sourcesOf(w)});
+    return [200, {items}];
   }));
   adminRoute('POST /api/admin/withdrawals/paid', {role: 'any'}, wrap(async c => [200, await paidWithdrawal(c.admin, c.roles, c.body)]));
   adminRoute('POST /api/admin/withdrawals/reject', {role: 'any'}, wrap(async c => [200, await rejectWithdrawal(c.admin, c.roles, c.body)]));
@@ -466,9 +508,11 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
     if (!/^\d{9,19}$/.test(number)) fail(400, 'bad_card');
     if (holder.length < 2) fail(400, 'bad_holder');
     const r = await db.get().tx(async x => {
+      /* one number per balance: the new one takes the place of the old */
+      const old = await x.many("UPDATE payment_accounts SET active = false WHERE owner = 'site' AND provider = $1 AND active RETURNING id", [b.provider]);
       const a = await x.one("INSERT INTO payment_accounts (owner, provider, number, holder, note, created_by) VALUES ('site', $1, $2, $3, $4, $5) RETURNING *",
         [b.provider, number, holder, cleanText(b.note, 200) || null, c.admin.id]);
-      await logAdmin(x, c.admin, c.roles, 'account.add', 'payment_account', String(a.id), {provider: b.provider, number: '•••• ' + number.slice(-4)});
+      await logAdmin(x, c.admin, c.roles, 'account.add', 'payment_account', String(a.id), {provider: b.provider, number: '•••• ' + number.slice(-4), replaced: old.map(r => String(r.id))});
       return a;
     });
     return [200, {account: r}];

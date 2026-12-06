@@ -19,7 +19,7 @@ const DAY = 864e5;
 
 /* tables in the order they can be put back (a table only points to tables above it) */
 const TABLES = [
-  ['settings', 'key'], ['users', 'id'], ['sessions', 'token_hash'], ['wallets', 'id'], ['ledger_tx', 'id'], ['ledger_entries', 'id'],
+  ['settings', 'key'], ['users', 'id'], ['admin_roles', 'user_id'], ['sessions', 'token_hash'], ['wallets', 'id'], ['ledger_tx', 'id'], ['ledger_entries', 'id'],
   ['files', 'id'], ['payment_accounts', 'id'], ['deposits', 'id'], ['withdrawals', 'id'], ['notifications', 'id'],
   ['admin_actions', 'id'], ['audit_logs', 'id']
 ];
