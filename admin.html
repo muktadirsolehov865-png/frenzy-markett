@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="tg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#020602">
+<title>FRENZY-MARKET · Admin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%23020602' stroke='%2349fd04' stroke-width='4'/%3E%3Cpath d='M22 14h24v8H31v7h13v8H31v13h-9z' fill='%2349fd04'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#020602;--card:#071107;--card2:#0b170b;--line:#1f3a1c;--line2:#2c4a28;--acc:#49fd04;--txt:#e9f5e6;--mut:#8d968b;--bad:#ff6b6b;--warn:#ffb020;--r:16px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+.wrap{max-width:720px;margin:0 auto;padding:0 14px calc(28px + env(safe-area-inset-bottom,0px))}
+header{position:sticky;top:0;z-index:5;background:rgba(2,6,2,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.hrow{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
+.logo{font-weight:800;letter-spacing:.04em}
+.logo b{color:var(--acc)}
+.sp{flex:1}
+.langs{display:flex;gap:4px}
+.langs button{min-width:38px;height:32px;border:1px solid var(--line2);border-radius:99px;background:#0b0b0b;font-weight:700;font-size:13px}
+.langs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#032200}
+.ghost{height:32px;padding:0 12px;border:1px solid var(--line2);border-radius:99px;background:none;font-size:13px}
+.who{max-width:720px;margin:0 auto;padding:0 14px 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mut);font-size:13px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:99px;background:#0f2a0c;color:var(--acc);font-size:12px;font-weight:700}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;height:38px;padding:0 14px;border:1px solid var(--line2);border-radius:99px;background:#0b0b0b;font-weight:700;font-size:14px;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--acc);border-color:var(--acc);color:#032200}
+.tabs .n{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px}
+.seg{display:flex;gap:6px;margin:10px 0}
+.seg button{height:32px;padding:0 12px;border:1px solid var(--line2);border-radius:99px;background:none;font-size:13px;font-weight:600}
+.seg button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.card{margin:10px 0;padding:14px;border:1px solid var(--line);border-radius:var(--r);background:linear-gradient(180deg,var(--card2),var(--card))}
+.card.hl{border-color:var(--acc);box-shadow:0 0 0 2px rgba(73,253,4,.25)}
+.card.late{border-color:var(--warn)}
+.ch{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ch .id{font-weight:800}
+.ch .amt{margin-left:auto;font-size:18px;font-weight:800;color:var(--acc)}
+.st{display:inline-flex;height:22px;align-items:center;padding:0 8px;border-radius:99px;font-size:12px;font-weight:700;background:#1b261b;color:var(--mut)}
+.st.pending{background:#2a2208;color:var(--warn)}.st.approved,.st.paid{background:#0f2a0c;color:var(--acc)}.st.rejected{background:#2a0d0d;color:var(--bad)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.kv dt{color:var(--mut)}
+.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btn{height:42px;padding:0 16px;border:0;border-radius:12px;background:var(--acc);color:#032200;font-weight:800}
+.btn.sec{background:#0b0b0b;border:1px solid var(--line2);color:var(--txt)}
+.btn.bad{background:#2a0d0d;border:1px solid #5a1d1d;color:var(--bad)}
+.btn:disabled{opacity:.5}
+.small{height:30px;padding:0 10px;border-radius:9px;font-size:13px}
+.thumb{display:block;width:96px;height:96px;margin-top:10px;border:1px solid var(--line2);border-radius:10px;object-fit:cover;background:#0b0b0b}
+.warn{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#2a2208;color:var(--warn);font-size:13px}
+.muted{color:var(--mut)}
+.empty{padding:30px 10px;text-align:center;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.stat b{display:block;font-size:22px;color:var(--acc)}
+.stat span{color:var(--mut);font-size:13px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl td,.tbl th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+.tbl th{color:var(--mut);font-weight:600}
+.tbl td.r{text-align:right;font-weight:700}
+h2{margin:18px 0 6px;font-size:17px}
+label.f{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
+input.i,select.i,textarea.i{width:100%;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:#050a05;outline:none}
+textarea.i{height:80px;padding:10px 12px;resize:vertical}
+input.i:focus,select.i:focus,textarea.i:focus{border-color:var(--acc)}
+.login{max-width:380px;margin:12vh auto 0;padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--card)}
+.login h1{margin:0 0 4px;font-size:22px}
+.err{min-height:20px;margin:10px 0 0;color:var(--bad);font-size:14px}
+.code{letter-spacing:.4em;text-align:center;font-size:22px;font-weight:800}
+.sheet{position:fixed;inset:0;z-index:20;display:grid;align-items:end;background:rgba(0,0,0,.6)}
+.sheet>div{width:100%;max-width:560px;margin:0 auto;max-height:92vh;overflow:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));border:1px solid var(--line2);border-bottom:0;border-radius:22px 22px 0 0;background:#060d06}
+.sheet h3{margin:0 0 6px;font-size:18px}
+.viewer{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(0,0,0,.92)}
+.viewer img{max-width:96vw;max-height:92vh;border-radius:10px}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:40;transform:translateX(-50%);max-width:92vw;padding:10px 16px;border-radius:12px;background:#0f2a0c;color:var(--acc);font-weight:700;box-shadow:0 6px 30px rgba(0,0,0,.5)}
+.toast.bad{background:#2a0d0d;color:var(--bad)}
+.ok{color:var(--acc)}.no{color:var(--bad)}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.thumbs .thumb{margin-top:0}
+.msgs{max-height:50vh;overflow:auto;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:#050a05}
+.msg{margin:6px 0;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:#0b170b}
+.msg.seller{border-color:#1d3550;background:#0b1420}
+.msg.admin{border-color:var(--acc)}
+.msg>b{display:block;font-size:12px;color:var(--mut)}
+.msg .thumb{margin:6px 0 2px}
+.msys{margin:8px 4px;text-align:center;font-size:12px;color:var(--mut)}
+.pre{white-space:pre-wrap}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <div class="logo">FRENZY<b>·</b>ADMIN</div>
+    <div class="sp"></div>
+    <div class="langs" id="langs" role="group"><button type="button" data-l="tg">TJ</button><button type="button" data-l="ru">RU</button><button type="button" data-l="en">EN</button></div>
+    <button class="ghost" id="outBtn" type="button" hidden data-t="logout"></button>
+  </div>
+  <div class="who" id="who" hidden></div>
+</header>
+
+<main class="wrap">
+  <!-- sign-in: password, then the code from Telegram -->
+  <section class="login" id="loginView" hidden>
+    <h1 data-t="loginTitle"></h1>
+    <form id="f1" autocomplete="on">
+      <label class="f" for="lLogin" data-t="login"></label>
+      <input class="i" id="lLogin" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+      <label class="f" for="lPass" data-t="pass"></label>
+      <input class="i" id="lPass" type="password" autocomplete="current-password" required>
+      <p class="err" id="e1" role="alert"></p>
+      <button class="btn" style="width:100%" data-t="next"></button>
+    </form>
+    <form id="f2" hidden>
+      <p class="muted" data-t="codeHint"></p>
+      <label class="f" for="lCode" data-t="codeTitle"></label>
+      <input class="i code" id="lCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+      <p class="err" id="e2" role="alert"></p>
+      <button class="btn" style="width:100%" data-t="enter"></button>
+      <button class="btn sec" type="button" id="backBtn" style="width:100%;margin-top:8px" data-t="back"></button>
+    </form>
+  </section>
+
+  <section id="panel" hidden>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="overview" data-t="tabOverview"></button>
+      <button type="button" role="tab" data-tab="deposits"><span data-t="tabDeposits"></span><span class="n" id="nDep" hidden></span></button>
+      <button type="button" role="tab" data-tab="withdrawals"><span data-t="tabWithdrawals"></span><span class="n" id="nWd" hidden></span></button>
+      <button type="button" role="tab" data-tab="listings"><span data-t="tabListings"></span><span class="n" id="nList" hidden></span></button>
+      <button type="button" role="tab" data-tab="disputes"><span data-t="tabDisputes"></span><span class="n" id="nDis" hidden></span></button>
+      <button type="button" role="tab" data-tab="accounts" data-t="tabAccounts"></button>
+      <button type="button" role="tab" data-tab="logs" data-t="tabLogs"></button>
+    </nav>
+    <div id="view"></div>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" hidden><div id="sheetBody" role="dialog" aria-modal="true"></div></div>
+<div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script id="i18n" type="application/json"></script>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const I = JSON.parse($('i18n').textContent || '{}');
+  const store = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }};
+  const sess = {get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} },
+    del: k => { try { sessionStorage.removeItem(k); } catch (e) {} }};
+  let lang = ['tg', 'ru', 'en'].includes(store.get('fm-admin-lang')) ? store.get('fm-admin-lang') : 'tg';
+  const tr = (k, v) => String(((I[lang] || {}).admin || {})[k] ?? ((I.ru || {}).admin || {})[k] ?? k).replace(/\{(\w+)\}/g, (m, x) => (v && v[x] !== undefined ? v[x] : m));
+  const site = k => ((I[lang] || {}).site || {})[k] || k;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const money = d => { const s = Math.abs(d) % 100 ? (d / 100).toFixed(2) : String(d / 100); return s.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ' + site('cur'); };
+  const parseMoney = s => { const m = /^\s*(\d{1,7})(?:[.,](\d{1,2}))?\s*$/.exec(String(s)); return m ? +m[1] * 100 + (m[2] ? +m[2].padEnd(2, '0') : 0) : NaN; };
+  const when = d => new Intl.DateTimeFormat(lang === 'tg' ? 'ru' : lang, {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'}).format(new Date(d));
+  const wallet = p => tr('w_' + p);
+  let token = sess.get('fm-admin'), me = null, tab = 'overview', filter = {deposits: 'pending', withdrawals: 'pending', listings: 'moderation', disputes: 'open'}, logSeg = 'actions', focus = null;
+
+  /* ---------- server ---------- */
+  const api = async (path, body) => {
+    let r;
+    try {
+      r = await fetch('/api/admin/' + path, {method: body ? 'POST' : 'GET', headers: Object.assign({}, body ? {'Content-Type': 'application/json'} : {}, token ? {Authorization: 'Bearer ' + token} : {}),
+        body: body ? JSON.stringify(body) : undefined, cache: 'no-store'});
+    } catch (e) { return {ok: false, error: 'net'}; }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && token && path !== 'verify' && path !== 'login') { signOut(); toast(tr('signedOut'), true); }
+    return Object.assign(j, {ok: r.ok, status: r.status});
+  };
+  const errText = r => (r.error === 'net' ? tr('errNet') : tr('e_' + r.error) !== 'e_' + r.error ? tr('e_' + r.error) : tr('errServer'));
+  let toastT = 0;
+  const toast = (msg, bad) => { const t = $('toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200); };
+  const fileUrl = async key => {
+    const r = await fetch('/api/admin/file?key=' + encodeURIComponent(key), {headers: {Authorization: 'Bearer ' + token}}).catch(() => null);
+    return r && r.ok ? URL.createObjectURL(await r.blob()) : '';
+  };
+  const idem = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+
+  /* ---------- language ---------- */
+  const apply = () => {
+    document.documentElement.lang = lang;
+    document.title = 'FRENZY-MARKET · ' + tr('title');
+    document.querySelectorAll('[data-t]').forEach(el => { el.textContent = tr(el.dataset.t); });
+    document.querySelectorAll('#langs [data-l]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.l === lang)));
+    renderWho();
+    if (me) render();
+  };
+  $('langs').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (!b) return; lang = b.dataset.l; store.set('fm-admin-lang', lang); apply(); });
+
+  /* ---------- sign-in ---------- */
+  let challenge = null;
+  const showLogin = () => { $('loginView').hidden = false; $('panel').hidden = true; $('outBtn').hidden = true; $('who').hidden = true; $('f1').hidden = false; $('f2').hidden = true; };
+  $('f1').addEventListener('submit', async e => {
+    e.preventDefault(); $('e1').textContent = '';
+    const r = await api('login', {login: $('lLogin').value, pass: $('lPass').value});
+    if (!r.ok) { $('e1').textContent = r.error === 'too_many' ? tr('errTooMany') : r.error === 'no_bot' ? tr('errNoBot') : r.error === 'bad_login' ? tr('errBad') : errText(r); return; }
+    challenge = r.challenge; $('lPass').value = '';
+    $('f1').hidden = true; $('f2').hidden = false; $('lCode').value = ''; $('lCode').focus();
+  });
+  $('f2').addEventListener('submit', async e => {
+    e.preventDefault(); $('e2').textContent = '';
+    const r = await api('verify', {challenge, code: $('lCode').value.trim()});
+    if (!r.ok) { $('e2').textContent = r.error === 'bad_code' ? tr('errCode') : r.error === 'expired' ? tr('errExpired') : errText(r); if (r.error === 'expired') setTimeout(showLogin, 1500); return; }
+    token = r.token; sess.set('fm-admin', token); me = r.admin;
+    if (me.lang && !store.get('fm-admin-lang')) { lang = me.lang; }
+    enter();
+  });
+  $('backBtn').addEventListener('click', showLogin);
+  const signOut = () => { token = null; me = null; sess.del('fm-admin'); showLogin(); renderWho(); };
+  $('outBtn').addEventListener('click', async () => { await api('logout', {}); signOut(); });
+  const renderWho = () => {
+    if (!me) { $('who').hidden = true; return; }
+    $('who').hidden = false;
+    $('who').innerHTML = esc(me.name) + ' · ' + esc(me.id) + ' ' + me.roles.map(r => '<span class="chip">' + esc(tr('role_' + r)) + '</span>').join(' ');
+  };
+  const enter = () => {
+    $('loginView').hidden = true; $('panel').hidden = false; $('outBtn').hidden = false;
+    apply(); route(); refreshCounts();
+  };
+
+  /* ---------- tabs and links from the bot (#deposit/D-000001) ---------- */
+  const route = () => {
+    const m = /^#(deposit|withdrawal|listing|dispute)\/([\w-]+)$/.exec(location.hash);
+    if (m) { tab = m[1] + 's'; filter[tab] = 'all'; focus = m[2]; }
+    render();
+  };
+  window.addEventListener('hashchange', () => { if (me) route(); });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; focus = null; history.replaceState(null, '', location.pathname); render(); if (tab !== 'overview') refreshCounts(); });
+  /* the red numbers on the tabs stay fresh while the panel is open */
+  setInterval(() => { if (me && !document.hidden) refreshCounts(); }, 60e3);
+  const refreshCounts = async () => {
+    const r = await api('overview');
+    if (!r.ok) return;
+    $('nDep').hidden = !r.counts.deposits; $('nDep').textContent = r.counts.deposits;
+    $('nWd').hidden = !r.counts.withdrawals; $('nWd').textContent = r.counts.withdrawals;
+    $('nList').hidden = !r.counts.listings; $('nList').textContent = r.counts.listings || '';
+    $('nDis').hidden = !r.counts.disputes; $('nDis').textContent = r.counts.disputes || '';
+    return r;
+  };
+  let gen = 0;   /* each screen change gets a number; a slow answer for an older screen is dropped */
+  const render = () => {
+    gen++;
+    document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    ({overview: renderOverview, deposits: renderDeposits, withdrawals: renderWithdrawals, listings: renderListings, disputes: renderDisputes, accounts: renderAccounts, logs: renderLogs}[tab] || renderOverview)();
+  };
+  /* a fresh element each time, so handlers from the previous screen do not pile up */
+  const view = html => { const v = $('view'), n = v.cloneNode(false); v.replaceWith(n); n.innerHTML = html; };
+  const segHtml = (cur, opts) => '<div class="seg" id="seg">' + opts.map(([v, k]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (cur === v) + '">' + esc(tr(k)) + '</button>').join('') + '</div>';
+  const onSeg = fn => { const s = $('seg'); if (s) s.addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) fn(b.dataset.v); }); };
+
+  /* ---------- status ---------- */
+  const renderOverview = async () => {
+    const g0 = gen;
+    const r = await refreshCounts();
+    if (g0 !== gen) return;
+    if (!r) return view('<p class="empty">' + esc(tr('errServer')) + '</p>');
+    const tot = Object.entries(r.totals);
+    const led = r.ledger;
+    view(
+      '<div class="grid" style="margin-top:10px">' +
+        '<div class="stat"><b>' + r.counts.deposits + '</b><span>' + esc(tr('tabDeposits')) + ' · ' + esc(tr('pending')) + '</span></div>' +
+        '<div class="stat"><b>' + r.counts.withdrawals + '</b><span>' + esc(tr('tabWithdrawals')) + ' · ' + esc(tr('pending')) + '</span></div>' +
+        '<div class="stat"><b' + (r.counts.late ? ' style="color:var(--warn)"' : '') + '>' + r.counts.late + '</b><span>' + esc(tr('lateCount')) + '</span></div>' +
+        '<div class="stat"><b>' + (r.counts.listings || 0) + '</b><span>' + esc(tr('listingsWaiting')) + '</span></div>' +
+        '<div class="stat"><b' + (r.counts.disputes ? ' style="color:var(--warn)"' : '') + '>' + (r.counts.disputes || 0) + '</b><span>' + esc(tr('disputesOpen')) + '</span></div>' +
+        '<div class="stat"><b>' + (r.counts.deals || 0) + '</b><span>' + esc(tr('dealsOpen')) + '</span></div>' +
+        '<div class="stat"><b>' + r.counts.users + '</b><span>' + esc(tr('users')) + '</span></div>' +
+      '</div>' +
+      tot.map(([p, x]) => '<h2>' + esc(wallet(p)) + '</h2><table class="tbl"><tbody>' +
+        [['bank', x.bank], ['usersMoney', x.users], ['escrow', x.escrow], ['payout', x.payout], ['fees', x.fees]].map(([k, v]) => '<tr><td>' + esc(tr(k)) + '</td><td class="r">' + money(v) + '</td></tr>').join('') +
+        '</tbody></table>').join('') +
+      '<div class="card"><p class="' + (led ? (led.ok ? 'ok' : 'no') : 'muted') + '" style="margin:0;font-weight:700">' + esc(led ? (led.ok ? tr('ledgerOk') : tr('ledgerBad')) : tr('ledgerNever')) +
+        (led ? ' <span class="muted" style="font-weight:400">(' + esc(when(led.at)) + ')</span>' : '') + '</p>' +
+        '<p class="muted" style="margin:6px 0 0">' + esc(r.backup ? tr('lastBackup', {date: when(r.backup.at)}) : tr('noBackup')) + '</p>' +
+        '<div class="acts"><button class="btn sec small" id="chk" type="button">' + esc(tr('checkNow')) + '</button><button class="btn sec small" id="bk" type="button">' + esc(tr('backupNow')) + '</button></div></div>' +
+      '<h2>' + esc(tr('findUser')) + '</h2><form id="fu" style="display:flex;gap:8px"><input class="i" id="fuId" placeholder="U-0100" autocapitalize="characters"><button class="btn">' + esc(tr('find')) + '</button></form><div id="fuOut"></div>');
+    $('chk').addEventListener('click', async () => { const x = await api('check-ledger', {}); if (x.ok) { toast(x.ok && x.off && !x.off.length ? tr('ledgerOk') : tr('ledgerBad'), !(x.off && !x.off.length)); renderOverview(); } else toast(errText(x), true); });
+    $('bk').addEventListener('click', async () => {
+      $('bk').disabled = true;
+      const x = await api('backup', {});
+      if (!$('bk')) return;
+      $('bk').disabled = false;
+      if (x.ok) { toast(tr('backupSent')); renderOverview(); } else toast(errText(x), true);
+    });
+    $('fu').addEventListener('submit', async e => {
+      e.preventDefault();
+      const x = await api('user?id=' + encodeURIComponent($('fuId').value.trim()));
+      if (!x.ok) { $('fuOut').innerHTML = '<p class="empty">' + esc(errText(x)) + '</p>'; return; }
+      $('fuOut').innerHTML = '<div class="card"><div class="ch"><span class="id">' + esc(x.user.id) + '</span> ' + esc(x.user.name) + (x.user.blocked ? ' <span class="st rejected">' + esc(tr('blocked')) + '</span>' : '') + '</div>' +
+        '<dl class="kv"><dt>Telegram</dt><dd>' + esc(x.user.tg_username ? '@' + x.user.tg_username : '—') + '</dd><dt>☎</dt><dd>' + esc(x.user.phone || '—') + '</dd>' +
+        x.wallets.map(w => '<dt>' + esc(wallet(w.provider)) + '</dt><dd><b>' + money(w.balance) + '</b></dd>').join('') + '</dl>' +
+        '<h2>' + esc(tr('history')) + '</h2><table class="tbl"><tbody>' + x.ledger.map(e => '<tr><td>' + esc(when(e.created_at)) + '<br><span class="muted">' + esc(tr('k_' + e.kind)) + ' ' + esc(e.ref_id || '') + ' · ' + esc(wallet(e.provider)) + '</span></td><td class="r ' + (e.amount > 0 ? 'ok' : 'no') + '">' + (e.amount > 0 ? '+' : '−') + money(Math.abs(e.amount)) + '</td></tr>').join('') + '</tbody></table></div>';
+    });
+  };
+
+  /* ---------- top-ups ---------- */
+  const renderDeposits = async () => {
+    const g0 = gen;
+    const r = await api('deposits?status=' + filter.deposits);
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view(segHtml(filter.deposits, [['pending', 'pending'], ['all', 'all']]) + (r.items.length ? r.items.map(d =>
+      '<div class="card' + (focus === d.id ? ' hl' : '') + '" id="c-' + esc(d.id) + '"><div class="ch"><span class="id">' + esc(d.id) + '</span><span class="st ' + d.status + '">' + esc(tr('st_' + d.status)) + '</span><span class="amt">' + money(d.amount) + '</span></div>' +
+      '<dl class="kv"><dt>' + esc(tr('user')) + '</dt><dd>' + esc(d.user_name) + ' · ' + esc(d.user_id) + (d.user_tg ? ' · @' + esc(d.user_tg) : '') + '</dd>' +
+      '<dt>' + esc(tr('wallet')) + '</dt><dd>' + esc(wallet(d.provider)) + '</dd>' +
+      '<dt>' + esc(tr('paidTo')) + '</dt><dd class="mono">' + esc(d.account || '—') + ' · ' + esc(d.account_holder || '') + '</dd>' +
+      (d.payer_ref ? '<dt>' + esc(tr('payerRef')) + '</dt><dd>' + esc(d.payer_ref) + '</dd>' : '') +
+      '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(d.created_at)) + '</dd>' +
+      (d.status === 'approved' && d.credited !== d.amount ? '<dt>' + esc(tr('credited')) + '</dt><dd><b>' + money(d.credited) + '</b></dd>' : '') +
+      (d.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(d.reject_reason) + '</dd>' : '') +
+      (d.decided_by ? '<dt>' + esc(tr('decidedBy')) + '</dt><dd>' + esc(d.decided_by) + '</dd>' : '') + '</dl>' +
+      (d.receipt ? '<img class="thumb" data-receipt="' + esc(d.receipt) + '" alt="' + esc(tr('receipt')) + '">' : '') +
+      (d.status === 'pending' && me.roles.includes(d.provider) ? '<div class="acts"><button class="btn" type="button" data-ok="' + esc(d.id) + '">' + esc(tr('approve')) + '</button><button class="btn bad" type="button" data-no="' + esc(d.id) + '">' + esc(tr('reject')) + '</button></div>' : '') +
+      '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
+    onSeg(v => { filter.deposits = v; renderDeposits(); });
+    loadThumbs();
+    const byId = id => r.items.find(x => x.id === id);
+    $('view').addEventListener('click', e => {
+      const ok = e.target.closest('[data-ok]'), no = e.target.closest('[data-no]');
+      if (ok) approveSheet(byId(ok.dataset.ok));
+      if (no) rejectSheet('deposits/reject', byId(no.dataset.no), renderDeposits);
+    });
+    if (focus) { const c = $('c-' + focus); if (c) c.scrollIntoView({block: 'center'}); }
+  };
+  const loadThumbs = () => document.querySelectorAll('img[data-receipt]:not([src]), img[data-akey]:not([src])').forEach(async img => {
+    img.src = await fileUrl(img.dataset.receipt || img.dataset.akey);
+    img.addEventListener('click', () => { $('viewerImg').src = img.src; $('viewer').hidden = false; });
+  });
+  $('viewer').addEventListener('click', () => { $('viewer').hidden = true; });
+
+  const sheet = (html, onOpen) => { $('sheetBody').innerHTML = html; $('sheet').hidden = false; if (onOpen) onOpen(); };
+  const closeSheet = () => { $('sheet').hidden = true; $('sheetBody').innerHTML = ''; };
+  $('sheet').addEventListener('click', e => { if (e.target === $('sheet') || e.target.closest('[data-close]')) closeSheet(); });
+  const approveSheet = d => sheet(
+    '<h3>' + esc(tr('approve')) + ' · ' + esc(d.id) + '</h3><p class="warn">' + esc(tr('creditedHint')) + '</p>' +
+    '<label class="f" for="sAmt">' + esc(tr('credited')) + ' (' + esc(site('cur')) + ')</label><input class="i" id="sAmt" inputmode="decimal" value="' + (d.amount / 100) + '">' +
+    '<label class="f" for="sNote">' + esc(tr('note')) + '</label><input class="i" id="sNote" maxlength="200">' +
+    '<p class="muted" id="sSum"></p><p class="err" id="sErr"></p>' +
+    '<div class="acts"><button class="btn" id="sGo" type="button">' + esc(tr('approve')) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+      const sum = () => { const v = parseMoney($('sAmt').value); $('sSum').textContent = isNaN(v) ? '' : tr('confirmApprove', {amount: money(v), wallet: wallet(d.provider), user: d.user_name + ' (' + d.user_id + ')'}); };
+      $('sAmt').addEventListener('input', sum); sum();
+      $('sGo').addEventListener('click', async () => {
+        const v = parseMoney($('sAmt').value);
+        if (isNaN(v) || v < 100) { $('sErr').textContent = tr('e_bad_amount'); return; }
+        $('sGo').disabled = true;
+        const r = await api('deposits/approve', {id: d.id, credited: v, note: $('sNote').value});
+        $('sGo').disabled = false;
+        if (!r.ok) { $('sErr').textContent = errText(r); return; }
+        closeSheet(); toast(tr('done')); renderDeposits();
+      });
+    });
+  const rejectSheet = (path, d, again, title = 'reject') => sheet(
+    '<h3>' + esc(tr(title)) + ' · ' + esc(d.id) + '</h3><label class="f" for="sWhy">' + esc(tr('reason')) + '</label><textarea class="i" id="sWhy" maxlength="300"></textarea>' +
+    '<p class="muted">' + esc(tr('reasonHint')) + '</p><p class="err" id="sErr"></p>' +
+    '<div class="acts"><button class="btn bad" id="sGo" type="button">' + esc(tr(title)) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+      $('sWhy').focus();
+      $('sGo').addEventListener('click', async () => {
+        if ($('sWhy').value.trim().length < 3) { $('sErr').textContent = tr('e_need_reason'); return; }
+        $('sGo').disabled = true;
+        const r = await api(path, {id: d.id, reason: $('sWhy').value});
+        $('sGo').disabled = false;
+        if (!r.ok) { $('sErr').textContent = errText(r); return; }
+        closeSheet(); toast(tr('done')); again(); refreshCounts();
+      });
+    });
+
+  /* ---------- withdrawals ---------- */
+  const renderWithdrawals = async () => {
+    const g0 = gen;
+    const r = await api('withdrawals?status=' + filter.withdrawals);
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view(segHtml(filter.withdrawals, [['pending', 'pending'], ['all', 'all']]) + (r.items.length ? r.items.map(w => {
+      const hours = Math.floor((Date.now() - new Date(w.created_at)) / 36e5);
+      return '<div class="card' + (w.late ? ' late' : '') + (focus === w.id ? ' hl' : '') + '" id="c-' + esc(w.id) + '"><div class="ch"><span class="id">' + esc(w.id) + '</span><span class="st ' + w.status + '">' + esc(tr('st_' + w.status)) + '</span><span class="amt">' + money(w.amount) + '</span></div>' +
+        '<dl class="kv"><dt>' + esc(tr('user')) + '</dt><dd>' + esc(w.user_name) + ' · ' + esc(w.user_id) + (w.user_tg ? ' · @' + esc(w.user_tg) : '') + '</dd>' +
+        '<dt>' + esc(tr('wallet')) + '</dt><dd>' + esc(wallet(w.provider)) + '</dd>' +
+        '<dt>' + esc(tr('card')) + '</dt><dd class="mono"><b>' + esc(w.card.replace(/(\d{4})(?=\d)/g, '$1 ')) + '</b> <button class="btn sec small" type="button" data-copy="' + esc(w.card) + '">' + esc(tr('copy')) + '</button></dd>' +
+        '<dt>' + esc(tr('holder')) + '</dt><dd>' + esc(w.card_holder) + '</dd>' +
+        (w.sale_id ? '<dt>' + esc(tr('sale')) + '</dt><dd>' + esc(w.sale_id) + (w.sale_date ? ' · ' + esc(when(w.sale_date)) : '') + '</dd>' : '') +
+        '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(w.created_at)) + (w.status === 'pending' ? ' · ' + esc(tr('waitingH', {h: hours})) : '') + '</dd>' +
+        (w.paid_ref ? '<dt>' + esc(tr('paidRef')) + '</dt><dd>' + esc(w.paid_ref) + '</dd>' : '') +
+        (w.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(w.reject_reason) + '</dd>' : '') +
+        (w.decided_by ? '<dt>' + esc(tr('decidedBy')) + '</dt><dd>' + esc(w.decided_by) + '</dd>' : '') + '</dl>' +
+        (w.late ? '<p class="warn">' + esc(tr('late')) + '</p>' : '') +
+        (w.status === 'pending' && me.roles.includes(w.provider) ? '<div class="acts"><button class="btn" type="button" data-paid="' + esc(w.id) + '">' + esc(tr('markPaid')) + '</button><button class="btn bad" type="button" data-no="' + esc(w.id) + '">' + esc(tr('reject')) + '</button></div>' : '') +
+        '</div>';
+    }).join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
+    onSeg(v => { filter.withdrawals = v; renderWithdrawals(); });
+    const byId = id => r.items.find(x => x.id === id);
+    $('view').addEventListener('click', async e => {
+      const c = e.target.closest('[data-copy]'), p = e.target.closest('[data-paid]'), n = e.target.closest('[data-no]');
+      if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast(tr('copied')); } catch (x) { toast(c.dataset.copy); } }
+      if (p) paidSheet(byId(p.dataset.paid));
+      if (n) rejectSheet('withdrawals/reject', byId(n.dataset.no), renderWithdrawals);
+    });
+    if (focus) { const c = $('c-' + focus); if (c) c.scrollIntoView({block: 'center'}); }
+  };
+  const paidSheet = w => sheet(
+    '<h3>' + esc(tr('markPaid')) + ' · ' + esc(w.id) + '</h3><p class="warn">' + esc(tr('paidWarn', {amount: money(w.amount), card: w.card.replace(/(\d{4})(?=\d)/g, '$1 '), holder: w.card_holder})) + '</p>' +
+    '<label class="f" for="sRef">' + esc(tr('paidRef')) + '</label><input class="i" id="sRef" maxlength="120" autocapitalize="characters">' +
+    '<p class="err" id="sErr"></p><div class="acts"><button class="btn" id="sGo" type="button">' + esc(tr('markPaid')) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+      $('sRef').focus();
+      $('sGo').addEventListener('click', async () => {
+        if ($('sRef').value.trim().length < 3) { $('sErr').textContent = tr('e_need_paid_ref'); return; }
+        $('sGo').disabled = true;
+        const r = await api('withdrawals/paid', {id: w.id, paid_ref: $('sRef').value});
+        $('sGo').disabled = false;
+        if (!r.ok) { $('sErr').textContent = errText(r); return; }
+        closeSheet(); toast(tr('done')); renderWithdrawals();
+      });
+    });
+
+  /* ---------- listings: an admin checks each one before it shows in the catalog ---------- */
+  const LSTAT = {moderation: 'pending', active: 'approved', reserved: 'pending', sold: 'paid', rejected: 'rejected', removed: 'rejected'};
+  const renderListings = async () => {
+    const g0 = gen;
+    const r = await api('listings?status=' + filter.listings);
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view(segHtml(filter.listings, [['moderation', 'ls_moderation'], ['active', 'ls_active'], ['all', 'all']]) +
+      (r.items.some(l => l.status === 'moderation') ? '<p class="warn">' + esc(tr('listingCheck')) + '</p>' : '') +
+      (r.items.length ? r.items.map(l =>
+        '<div class="card' + (focus === l.id ? ' hl' : '') + '" id="c-' + esc(l.id) + '"><div class="ch"><span class="id">' + esc(l.id) + '</span><span class="st ' + (LSTAT[l.status] || '') + '">' + esc(tr('ls_' + l.status)) + '</span><span class="amt">' + money(l.price) + '</span></div>' +
+        '<div class="thumbs">' + l.photos.map(k => '<img class="thumb" data-akey="' + esc(k) + '" alt="">').join('') + '</div>' +
+        '<dl class="kv"><dt>' + esc(site('seller')) + '</dt><dd>' + esc(l.seller.name || '') + ' · ' + esc(l.seller.id) + (l.seller.tg ? ' · @' + esc(l.seller.tg) : '') + '</dd>' +
+        [['lvl', l.level], ['gems', l.diamonds], ['sets', l.sets], ['evo', l.evo], ['emotes', l.emotes], ['prime', l.prime]].map(([k, v]) => '<dt>' + esc(site(k)) + '</dt><dd>' + esc(v) + '</dd>').join('') +
+        '<dt>' + esc(site('bind')) + '</dt><dd>' + esc(l.binds.join(', ')) + '</dd>' +
+        (l.description ? '<dt>' + esc(site('desc')) + '</dt><dd class="pre">' + esc(l.description) + '</dd>' : '') +
+        '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(l.created_at)) + '</dd>' +
+        (l.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(l.reject_reason) + '</dd>' : '') + '</dl>' +
+        (l.status === 'moderation' ? '<div class="acts"><button class="btn" type="button" data-pub="' + esc(l.id) + '">' + esc(tr('publish')) + '</button><button class="btn bad" type="button" data-no="' + esc(l.id) + '">' + esc(tr('reject')) + '</button></div>'
+          : l.status === 'active' ? '<div class="acts"><button class="btn bad small" type="button" data-down="' + esc(l.id) + '">' + esc(tr('takeDown')) + '</button></div>' : '') +
+        '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
+    onSeg(v => { filter.listings = v; renderListings(); });
+    loadThumbs();
+    const byId = id => r.items.find(x => x.id === id);
+    $('view').addEventListener('click', e => {
+      const p = e.target.closest('[data-pub]'), n = e.target.closest('[data-no]'), d = e.target.closest('[data-down]');
+      if (p) publishSheet(byId(p.dataset.pub));
+      if (n) rejectSheet('listings/reject', byId(n.dataset.no), renderListings);
+      if (d) rejectSheet('listings/take-down', byId(d.dataset.down), renderListings, 'takeDown');
+    });
+    if (focus) { const c = $('c-' + focus); if (c) c.scrollIntoView({block: 'center'}); }
+  };
+  const publishSheet = l => sheet(
+    '<h3>' + esc(tr('publish')) + ' · ' + esc(l.id) + '</h3><p class="muted">' + esc(tr('confirmPublish', {id: l.id})) + '</p><p class="err" id="sErr"></p>' +
+    '<div class="acts"><button class="btn" id="sGo" type="button">' + esc(tr('publish')) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+      $('sGo').addEventListener('click', async () => {
+        $('sGo').disabled = true;
+        const r = await api('listings/approve', {id: l.id});
+        $('sGo').disabled = false;
+        if (!r.ok) { $('sErr').textContent = errText(r); return; }
+        closeSheet(); toast(tr('done')); renderListings(); refreshCounts();
+      });
+    });
+
+  /* ---------- disputes: read the deal chat; one admin proposes, a different admin approves, only then money moves ---------- */
+  const DSTAT = {open: 'pending', proposed: 'pending', resolved: 'approved'};
+  const partsHtml = d => '<table class="tbl"><tbody>' + d.parts.map(e => '<tr><td>' + esc(wallet(e.provider)) + '<br><span class="muted">' + esc(tr('es_' + e.status)) + '</span></td><td class="r">' + money(e.amount) +
+    '<br><span class="muted" style="font-weight:400">' + esc(tr('partSplit', {seller: money(e.seller_amount), fee: money(e.fee)})) + '</span></td></tr>').join('') + '</tbody></table>';
+  /* exactly what would happen with the money, per wallet */
+  const preview = (d, res) => {
+    const lines = d.parts.map(e => wallet(e.provider) + ' ' + money(res === 'release' ? e.seller_amount : e.amount)).join(', ');
+    const fee = d.parts.reduce((n, e) => n + e.fee, 0);
+    return '<p><b>' + esc(res === 'release' ? tr('previewRelease', {seller: d.seller_name + ' (' + d.seller_id + ')', lines, fee: money(fee)}) : tr('previewRefund', {buyer: d.buyer_name + ' (' + d.buyer_id + ')', lines})) + '</b></p>';
+  };
+  const renderDisputes = async () => {
+    const g0 = gen;
+    const r = await api('disputes?status=' + filter.disputes);
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view(segHtml(filter.disputes, [['open', 'ds_open'], ['all', 'all']]) + (r.items.length ? r.items.map(d =>
+      '<div class="card' + (focus === d.id ? ' hl' : '') + '" id="c-' + esc(d.id) + '"><div class="ch"><span class="id">' + esc(d.id) + '</span><span class="st ' + (DSTAT[d.status] || '') + '">' + esc(tr('ds_' + d.status)) + '</span><span class="amt">' + money(d.price) + '</span></div>' +
+      '<dl class="kv"><dt>' + esc(tr('deal')) + '</dt><dd>' + esc(d.purchase_id) + ' · ' + esc(d.listing_id) + '</dd>' +
+      '<dt>' + esc(site('buyer')) + '</dt><dd>' + esc(d.buyer_name) + ' · ' + esc(d.buyer_id) + '</dd>' +
+      '<dt>' + esc(site('seller')) + '</dt><dd>' + esc(d.seller_name) + ' · ' + esc(d.seller_id) + '</dd>' +
+      '<dt>' + esc(tr('openedBy')) + '</dt><dd>' + esc(d.opened_name) + ' · ' + esc(when(d.created_at)) + '</dd>' +
+      '<dt>' + esc(tr('disputeReason')) + '</dt><dd class="pre">' + esc(d.reason) + '</dd></dl>' +
+      '<h2>' + esc(tr('moneyParts')) + '</h2>' + partsHtml(d) +
+      (d.status === 'proposed' ? '<div class="warn"><b>' + esc(tr('proposalBy', {admin: d.proposed_name})) + ':</b> ' + esc(tr('res_' + d.proposal)) + '<div class="pre">' + esc(d.proposal_note || '') + '</div></div>' : '') +
+      (d.status === 'resolved' ? '<dl class="kv" style="margin-top:10px"><dt>' + esc(tr('resolvedAs')) + '</dt><dd><b>' + esc(tr('res_' + d.resolution)) + '</b></dd>' +
+        '<dt>' + esc(tr('proposedBy')) + '</dt><dd>' + esc(d.proposed_name || '') + '</dd><dt>' + esc(tr('approvedBy')) + '</dt><dd>' + esc(d.approved_name || '') + (d.resolved_at ? ' · ' + esc(when(d.resolved_at)) : '') + '</dd></dl>' : '') +
+      '<div class="acts"><button class="btn sec" type="button" data-chat="' + esc(d.id) + '">' + esc(tr('openChat')) + '</button>' +
+        (d.status === 'open' ? '<button class="btn" type="button" data-prop="release" data-id="' + esc(d.id) + '">' + esc(tr('proposeRelease')) + '</button><button class="btn" type="button" data-prop="refund" data-id="' + esc(d.id) + '">' + esc(tr('proposeRefund')) + '</button>' : '') +
+        (d.status === 'proposed' && !d.mine ? '<button class="btn" type="button" data-agree="' + esc(d.id) + '">' + esc(tr('agree')) + '</button><button class="btn bad" type="button" data-disagree="' + esc(d.id) + '">' + esc(tr('disagree')) + '</button>' : '') + '</div>' +
+      (d.status === 'proposed' && d.mine ? '<p class="muted" style="margin:8px 0 0">' + esc(tr('yourProposal')) + '</p>' : '') +
+      '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
+    onSeg(v => { filter.disputes = v; renderDisputes(); });
+    const byId = id => r.items.find(x => x.id === id);
+    $('view').addEventListener('click', e => {
+      const c = e.target.closest('[data-chat]'), p = e.target.closest('[data-prop]'), a = e.target.closest('[data-agree]'), n = e.target.closest('[data-disagree]');
+      if (c) chatSheet(byId(c.dataset.chat));
+      if (p) proposeSheet(byId(p.dataset.id), p.dataset.prop);
+      if (a) agreeSheet(byId(a.dataset.agree));
+      if (n) disagreeSheet(byId(n.dataset.disagree));
+    });
+    if (focus) { const c = $('c-' + focus); if (c) c.scrollIntoView({block: 'center'}); }
+  };
+  const noteSheet = ({title, body, label, btn, bad, send}) => sheet(
+    '<h3>' + esc(title) + '</h3>' + body + (label ? '<label class="f" for="sWhy">' + esc(label) + '</label><textarea class="i" id="sWhy" maxlength="1000"></textarea>' : '') +
+    '<p class="err" id="sErr"></p><div class="acts"><button class="btn' + (bad ? ' bad' : '') + '" id="sGo" type="button">' + esc(btn) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+      if ($('sWhy')) $('sWhy').focus();
+      $('sGo').addEventListener('click', async () => {
+        const note = $('sWhy') ? $('sWhy').value : '';
+        if (label && note.trim().length < 3) { $('sErr').textContent = tr('e_need_reason'); return; }
+        $('sGo').disabled = true;
+        const r = await send(note);
+        $('sGo').disabled = false;
+        if (!r.ok) { $('sErr').textContent = errText(r); return; }
+        closeSheet(); toast(tr('done')); renderDisputes(); refreshCounts();
+      });
+    });
+  const proposeSheet = (d, res) => noteSheet({
+    title: tr(res === 'release' ? 'proposeRelease' : 'proposeRefund') + ' · ' + d.id,
+    body: '<p class="muted">' + esc(tr('res_' + res)) + '</p>' + preview(d, res) + '<p class="warn">' + esc(tr('proposeHint')) + '</p>',
+    label: tr('proposeNote'), btn: tr('propose'), send: note => api('disputes/propose', {id: d.id, resolution: res, note})});
+  const agreeSheet = d => noteSheet({
+    title: tr('agree') + ' · ' + d.id,
+    body: '<p><b>' + esc(tr('proposalBy', {admin: d.proposed_name})) + ':</b> ' + esc(tr('res_' + d.proposal)) + '</p><p class="muted pre">' + esc(d.proposal_note || '') + '</p>' + preview(d, d.proposal) + '<p class="warn">' + esc(tr('cantUndo')) + '</p>',
+    btn: tr('agree'), send: () => api('disputes/approve', {id: d.id})});
+  const disagreeSheet = d => noteSheet({
+    title: tr('disagree') + ' · ' + d.id,
+    body: '<p class="muted">' + esc(tr('disagreeHint')) + '</p>', label: tr('reason'), btn: tr('disagree'), bad: true,
+    send: note => api('disputes/disagree', {id: d.id, note})});
+
+  /* the deal chat as both sides see it; each opening is written to the audit log, so it loads on request, not on a timer */
+  const sysText = (x, pur) => {
+    const p = Object.assign({id: pur.id}, x.params || {});
+    for (const k of ['price', 'dc', 'alif', 'total']) if (typeof p[k] === 'number') p[k] = money(p[k]);
+    return String(site('sy_' + x.kind)).replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m));
+  };
+  const msgHtml = (m, pur) => m.role === 'system'
+    ? '<p class="msys">' + esc(sysText(m.sys || {}, pur)) + ' · ' + esc(when(m.created_at)) + '</p>'
+    : '<div class="msg ' + esc(m.role) + '"><b>' + esc(m.role === 'admin' ? 'FRENZY-ADMIN' : site(m.role)) + '</b>' + (m.photo ? '<img class="thumb" data-akey="' + esc(m.photo) + '" alt="">' : '') +
+      (m.body ? '<div class="pre">' + esc(m.body) + '</div>' : '') + '<span class="muted" style="font-size:12px">' + esc(when(m.created_at)) + '</span></div>';
+  const chatSheet = async d => {
+    const load = async () => { const x = await api('chat?id=' + encodeURIComponent(d.purchase_id)); if (!x.ok) toast(errText(x), true); return x.ok ? x : null; };
+    const r = await load();
+    if (!r) return;
+    const can = r.purchase.status === 'disputed';
+    sheet('<h3>' + esc(tr('openChat')) + ' · ' + esc(d.purchase_id) + '</h3><p class="muted" style="margin:0 0 8px">' + esc(tr('chatLogged')) + '</p><div class="msgs" id="msgs"></div>' +
+      (can ? '<label class="f" for="sMsg">' + esc(tr('adminMsg')) + '</label><textarea class="i" id="sMsg" maxlength="2000"></textarea>' : '') + '<p class="err" id="sErr"></p>' +
+      '<div class="acts">' + (can ? '<button class="btn" id="sGo" type="button">' + esc(tr('send')) + '</button>' : '') + '<button class="btn sec" id="sRe" type="button">' + esc(tr('refresh')) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('close')) + '</button></div>', () => {
+        const fill = x => { $('msgs').innerHTML = x.items.length ? x.items.map(m => msgHtml(m, x.purchase)).join('') : '<p class="empty">' + esc(tr('noMessages')) + '</p>'; loadThumbs(); $('msgs').scrollTop = $('msgs').scrollHeight; };
+        fill(r);
+        $('sRe').addEventListener('click', async () => { const x = await load(); if (x && $('msgs')) fill(x); });
+        if (can) $('sGo').addEventListener('click', async () => {
+          const body = $('sMsg').value.trim();
+          if (!body) { $('sErr').textContent = tr('e_empty'); return; }
+          $('sGo').disabled = true;
+          const x = await api('chat', {id: d.purchase_id, body});
+          $('sGo').disabled = false;
+          if (!x.ok) { $('sErr').textContent = errText(x); return; }
+          $('sMsg').value = ''; $('sErr').textContent = '';
+          const y = await load(); if (y && $('msgs')) fill(y);
+        });
+      });
+  };
+
+  /* ---------- receiving accounts ---------- */
+  const renderAccounts = async () => {
+    const g0 = gen;
+    const r = await api('accounts');
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    const mine = me.roles.filter(p => p === 'dc' || p === 'alif');
+    view('<p class="muted" style="margin-top:12px">' + esc(tr('accountsHint')) + '</p>' + (r.items.length ? r.items.map(a =>
+      '<div class="card"><div class="ch"><span class="id">' + esc(wallet(a.provider)) + '</span><span class="st ' + (a.active ? 'approved' : 'rejected') + '">' + esc(tr(a.active ? 'active' : 'inactive')) + '</span></div>' +
+      '<dl class="kv"><dt>' + esc(tr('number')) + '</dt><dd class="mono"><b>' + esc(a.number.replace(/(\d{4})(?=\d)/g, '$1 ')) + '</b></dd><dt>' + esc(tr('holder')) + '</dt><dd>' + esc(a.holder) + '</dd>' +
+      (a.note ? '<dt>' + esc(tr('note')) + '</dt><dd>' + esc(a.note) + '</dd>' : '') + '</dl>' +
+      (a.active && a.mine ? '<div class="acts"><button class="btn bad small" type="button" data-off="' + a.id + '">' + esc(tr('disable')) + '</button></div>' : '') + '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>') +
+      (mine.length ? '<h2>' + esc(tr('addAccount')) + '</h2><form id="fa" class="card"><label class="f" for="aProv">' + esc(tr('wallet')) + '</label><select class="i" id="aProv">' + mine.map(p => '<option value="' + p + '">' + esc(wallet(p)) + '</option>').join('') + '</select>' +
+        '<label class="f" for="aNum">' + esc(tr('number')) + '</label><input class="i mono" id="aNum" inputmode="numeric" maxlength="23">' +
+        '<label class="f" for="aHold">' + esc(tr('holder')) + '</label><input class="i" id="aHold" maxlength="80">' +
+        '<label class="f" for="aNote">' + esc(tr('note')) + '</label><input class="i" id="aNote" maxlength="200">' +
+        '<p class="err" id="aErr"></p><button class="btn">' + esc(tr('add')) + '</button></form>' : ''));
+    $('view').addEventListener('click', async e => {
+      const b = e.target.closest('[data-off]');
+      if (!b) return;
+      const x = await api('accounts/disable', {id: +b.dataset.off});
+      if (x.ok) { toast(tr('done')); renderAccounts(); } else toast(errText(x), true);
+    });
+    if ($('fa')) $('fa').addEventListener('submit', async e => {
+      e.preventDefault();
+      const x = await api('accounts', {provider: $('aProv').value, number: $('aNum').value, holder: $('aHold').value, note: $('aNote').value});
+      if (!x.ok) { $('aErr').textContent = errText(x); return; }
+      toast(tr('done')); renderAccounts();
+    });
+  };
+
+  /* ---------- logs ---------- */
+  const renderLogs = async () => {
+    const g0 = gen;
+    const r = await api(logSeg === 'actions' ? 'actions' : 'audit');
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view(segHtml(logSeg, [['actions', 'actions'], ['audit', 'audit']]) + '<table class="tbl"><tbody>' + (logSeg === 'actions'
+      ? r.items.map(a => '<tr><td>' + esc(when(a.created_at)) + '<br><span class="muted">' + esc(a.admin_name) + ' · ' + esc(a.admin_id) + '</span></td><td><b>' + esc(a.action) + '</b> ' + esc(a.target_id) + '<br><span class="muted mono" style="font-size:12px">' + esc(JSON.stringify(a.details)) + '</span></td></tr>').join('')
+      : r.items.map(a => '<tr><td>' + esc(when(a.created_at)) + '<br><span class="muted">' + esc(a.actor || '—') + ' · ' + esc(a.ip || '') + '</span></td><td><b>' + esc(a.event) + '</b><br><span class="muted mono" style="font-size:12px">' + esc(JSON.stringify(a.details)) + '</span></td></tr>').join('')) +
+      '</tbody></table>' + (r.items.length ? '' : '<p class="empty">' + esc(tr('empty')) + '</p>'));
+    onSeg(v => { logSeg = v; renderLogs(); });
+  };
+
+  /* ---------- start ---------- */
+  (async () => {
+    apply();
+    if (token) {
+      const r = await api('me');
+      if (r.ok) { me = r.admin; enter(); return; }
+      sess.del('fm-admin'); token = null;
+    }
+    showLogin();
+  })();
+})();
+</script>
+</body>
+</html>
