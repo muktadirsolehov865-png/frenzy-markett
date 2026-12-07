@@ -54,7 +54,10 @@
   "adminListing": "🆕 New listing {id} ({price}) is waiting for review. Seller: {user}.",
   "adminDispute": "⚠️ New dispute {id} on deal {deal}. Both admins must decide together.",
   "adminDisputeVote": "🗳 {admin} proposed a decision on dispute {id}. The second admin must approve or decline it.",
-  "adminAdded": "👮 You are now a FRENZY-MARKET admin: {roles}. To sign in to the panel you need your site password and a code from the bot."
+  "adminAdded": "👮 You are now a FRENZY-MARKET admin: {roles}. To sign in to the panel you need your site password and a code from the bot.",
+  "supportReply": "💬 FRENZY-MARKET support has answered you. Read it on the site: Chat → Support.",
+  "adminSupport": "💬 New support question from {user}:\n{text}\nAnswer it in the panel.",
+  "adminSupportAI": "🤖 The AI passed a question to the admins — {user}:\n{text}\nAnswer it in the panel."
  },
  "site": {
   "code": "EN",
@@ -409,7 +412,7 @@
   "lsRemoved": "Listing removed.",
   "sellUploading": "Uploading photos…",
   "sellSent": "Listing sent for review. We will tell you once it is checked.",
-  "supportText": "Got a question? Message FRENZY-MARKET support on Telegram and we will help.",
+  "supportText": "Got a question? Write to FRENZY-MARKET support — an admin answers right here on the site.",
   "depComment": "Question for the admin",
   "depCommentPh": "Have a question? Write it here — the admin will see it",
   "bank_dc": "Dushanbe City",
@@ -441,7 +444,16 @@
   "bk_rushd": "Development Bank of Tajikistan",
   "bk_icb": "Investment Credit Bank",
   "bk_tijorat": "Tejarat (Iran)",
-  "bk_other": "Another bank"
+  "bk_other": "Another bank",
+  "supWelcome": "Write your question and add a photo if needed. An admin will answer here.",
+  "aiWelcome": "Hi! I'm FRENZY-AI, the site's AI helper. I answer questions right away. If you need a person, write \"admin\".",
+  "aiTyping": "FRENZY-AI is typing…",
+  "aiHandoff": "I've passed your question to an admin, who will answer in this chat.",
+  "aiDealHint": "FRENZY-AI is in this chat: tap the robot button or write \"@AI\" and ask. Both sides see the answer.",
+  "aiAskPh": "Question for FRENZY-AI…",
+  "aiAskBtn": "Ask the AI",
+  "aiDealFail": "I can't answer right now. If there is a problem, press \"Open a dispute\" or write to support.",
+  "aiLimit": "The AI question limit is used up for now. Ask later or write to support."
  },
  "admin": {
   "title": "Admin panel",
@@ -648,6 +660,30 @@
   "fullHint": "Can do everything: both balances, listings, disputes and admins. The only thing they cannot do is remove the site owner.",
   "ownerLocked": "The site owner — nobody can remove them.",
   "e_cannot_remove_owner": "The site owner cannot be removed.",
-  "e_is_owner": "This is the site owner — they already have every right."
+  "e_is_owner": "This is the site owner — they already have every right.",
+  "tabSupport": "Support",
+  "supWaiting": "Waiting",
+  "sup_waiting": "Waiting",
+  "sup_answered": "Answered",
+  "supOpen": "Open and answer",
+  "supReplyL": "Your answer",
+  "supReplyHint": "The user sees the answer on the site and gets a notice from the bot.",
+  "supDone": "No answer needed",
+  "supNoneWaiting": "Every question has been answered.",
+  "supWaitingStat": "Support questions",
+  "supPhoto": "📷 Photo",
+  "sup_ai": "AI answered",
+  "aiTitle": "AI helper",
+  "aiOnShort": "On",
+  "aiOffShort": "Off",
+  "aiOn": "It answers questions itself and passes money matters, disputes and anything unclear to you.",
+  "aiOff": "Every question goes straight to the admins.",
+  "aiNoKey": "No AI key yet. Add GROQ_API_KEY in Railway → Variables. Until then every question goes to the admins.",
+  "aiTurnOn": "Turn on",
+  "aiTurnOff": "Turn off",
+  "aiStats": "Last 24 hours: {n} answers, {h} passed to admins. Daily limit: {limit}.",
+  "aiQuietHint": "When you answer in a chat, the AI stays quiet there for 12 hours. \"No answer needed\" lets it answer again.",
+  "aiHandedOff": "passed to an admin",
+  "aiModel": "Model: {m} ({p})."
  }
 }

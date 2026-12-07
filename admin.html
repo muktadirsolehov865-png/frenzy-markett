@@ -90,6 +90,10 @@ input.i:focus,select.i:focus,textarea.i:focus{border-color:var(--acc)}
 .msg>b{display:block;font-size:12px;color:var(--mut)}
 .msg .thumb{margin:6px 0 2px}
 .msys{margin:8px 4px;text-align:center;font-size:12px;color:var(--mut)}
+.msg.user{border-color:#2a3a28;background:#0d120d}
+.msg.ai{border-color:#1f5f8f;background:#06121c}
+.msg.ai b{color:#7cc4ff}
+.clip3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pre{white-space:pre-wrap}
 .tabs [hidden]{display:none}
 .tbl .btn.small{white-space:nowrap}
@@ -140,6 +144,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       <button type="button" role="tab" data-tab="withdrawals"><span data-t="tabWithdrawals"></span><span class="n" id="nWd" hidden></span></button>
       <button type="button" role="tab" data-tab="listings"><span data-t="tabListings"></span><span class="n" id="nList" hidden></span></button>
       <button type="button" role="tab" data-tab="disputes"><span data-t="tabDisputes"></span><span class="n" id="nDis" hidden></span></button>
+      <button type="button" role="tab" data-tab="support"><span data-t="tabSupport"></span><span class="n" id="nSup" hidden></span></button>
       <button type="button" role="tab" data-tab="accounts" data-t="tabAccounts"></button>
       <button type="button" role="tab" data-tab="admins" id="tabAdmins" data-t="tabAdmins" hidden></button>
       <button type="button" role="tab" data-tab="logs" data-t="tabLogs"></button>
@@ -169,7 +174,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   const parseMoney = s => { const m = /^\s*(\d{1,7})(?:[.,](\d{1,2}))?\s*$/.exec(String(s)); return m ? +m[1] * 100 + (m[2] ? +m[2].padEnd(2, '0') : 0) : NaN; };
   const when = d => new Intl.DateTimeFormat(lang === 'tg' ? 'ru' : lang, {day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit'}).format(new Date(d));
   const wallet = p => tr('w_' + p);
-  let token = sess.get('fm-admin'), me = null, tab = 'overview', filter = {deposits: 'pending', withdrawals: 'pending', listings: 'moderation', disputes: 'open'}, logSeg = 'actions', focus = null;
+  let token = sess.get('fm-admin'), me = null, tab = 'overview', filter = {deposits: 'pending', withdrawals: 'pending', listings: 'moderation', disputes: 'open', support: 'waiting'}, logSeg = 'actions', focus = null;
 
   /* ---------- server ---------- */
   const api = async (path, body) => {
@@ -238,8 +243,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 
   /* ---------- tabs and links from the bot (#deposit/D-000001) ---------- */
   const route = () => {
-    const m = /^#(deposit|withdrawal|listing|dispute)\/([\w-]+)$/.exec(location.hash);
-    if (m) { tab = m[1] + 's'; filter[tab] = 'all'; focus = m[2]; }
+    const m = /^#(deposit|withdrawal|listing|dispute|support)\/([\w-]+)$/.exec(location.hash);
+    if (m) { tab = m[1] === 'support' ? 'support' : m[1] + 's'; filter[tab] = 'all'; focus = m[2]; }
     render();
   };
   window.addEventListener('hashchange', () => { if (me) route(); });
@@ -253,13 +258,14 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     $('nWd').hidden = !r.counts.withdrawals; $('nWd').textContent = r.counts.withdrawals;
     $('nList').hidden = !r.counts.listings; $('nList').textContent = r.counts.listings || '';
     $('nDis').hidden = !r.counts.disputes; $('nDis').textContent = r.counts.disputes || '';
+    $('nSup').hidden = !r.counts.support; $('nSup').textContent = r.counts.support || '';
     return r;
   };
   let gen = 0;   /* each screen change gets a number; a slow answer for an older screen is dropped */
   const render = () => {
     gen++;
     document.querySelectorAll('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    ({overview: renderOverview, deposits: renderDeposits, withdrawals: renderWithdrawals, listings: renderListings, disputes: renderDisputes, accounts: renderAccounts, admins: renderAdmins, logs: renderLogs}[tab] || renderOverview)();
+    ({overview: renderOverview, deposits: renderDeposits, withdrawals: renderWithdrawals, listings: renderListings, disputes: renderDisputes, support: renderSupport, accounts: renderAccounts, admins: renderAdmins, logs: renderLogs}[tab] || renderOverview)();
   };
   /* a fresh element each time, so handlers from the previous screen do not pile up */
   const view = html => { const v = $('view'), n = v.cloneNode(false); v.replaceWith(n); n.innerHTML = html; };
@@ -282,6 +288,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
         '<div class="stat"><b>' + (r.counts.listings || 0) + '</b><span>' + esc(tr('listingsWaiting')) + '</span></div>' +
         '<div class="stat"><b' + (r.counts.disputes ? ' style="color:var(--warn)"' : '') + '>' + (r.counts.disputes || 0) + '</b><span>' + esc(tr('disputesOpen')) + '</span></div>' +
         '<div class="stat"><b>' + (r.counts.deals || 0) + '</b><span>' + esc(tr('dealsOpen')) + '</span></div>' +
+        '<div class="stat"><b' + (r.counts.support ? ' style="color:var(--warn)"' : '') + '>' + (r.counts.support || 0) + '</b><span>' + esc(tr('supWaitingStat')) + '</span></div>' +
         '<div class="stat"><b>' + r.counts.users + '</b><span>' + esc(tr('users')) + '</span></div>' +
       '</div>' +
       tot.map(([p, x]) => '<h2>' + esc(wallet(p)) + '</h2><table class="tbl"><tbody>' +
@@ -567,7 +574,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   };
   const msgHtml = (m, pur) => m.role === 'system'
     ? '<p class="msys">' + esc(sysText(m.sys || {}, pur)) + ' · ' + esc(when(m.created_at)) + '</p>'
-    : '<div class="msg ' + esc(m.role) + '"><b>' + esc(m.role === 'admin' ? 'FRENZY-ADMIN' : site(m.role)) + '</b>' + (m.photo ? '<img class="thumb" data-akey="' + esc(m.photo) + '" alt="">' : '') +
+    : '<div class="msg ' + esc(m.role) + '"><b>' + esc(m.role === 'admin' ? 'FRENZY-ADMIN' : m.role === 'ai' ? '🤖 FRENZY-AI' : site(m.role)) + '</b>' + (m.photo ? '<img class="thumb" data-akey="' + esc(m.photo) + '" alt="">' : '') +
       (m.body ? '<div class="pre">' + esc(m.body) + '</div>' : '') + '<span class="muted" style="font-size:12px">' + esc(when(m.created_at)) + '</span></div>';
   const chatSheet = async d => {
     const load = async () => { const x = await api('chat?id=' + encodeURIComponent(d.purchase_id)); if (!x.ok) toast(errText(x), true); return x.ok ? x : null; };
@@ -589,6 +596,98 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
           if (!x.ok) { $('sErr').textContent = errText(x); return; }
           $('sMsg').value = ''; $('sErr').textContent = '';
           const y = await load(); if (y && $('msgs')) fill(y);
+        });
+      });
+  };
+
+  /* ---------- support: people ask on the site, the admins answer here; the person reads the answer on the site ---------- */
+  const supPreview = x => {
+    const s = x.last_body || (x.last_photo ? tr('supPhoto') : '');
+    return (x.last_role === 'admin' ? '↩ ' : x.last_role === 'ai' ? '🤖 ' : '') + (s.length > 220 ? s.slice(0, 220) + '…' : s);
+  };
+  /* the AI helper: how it is doing; the owner and admins with all rights switch it */
+  const aiCard = a => !a.ok ? '' : '<div class="card"><div class="ch"><span class="id">🤖 ' + esc(tr('aiTitle')) + '</span>' +
+    '<span class="st ' + (a.configured && a.enabled ? 'approved' : 'rejected') + '">' + esc(tr(a.configured && a.enabled ? 'aiOnShort' : 'aiOffShort')) + '</span></div>' +
+    '<p class="muted" style="margin:8px 0 0">' + esc(!a.configured ? tr('aiNoKey') : a.enabled ? tr('aiOn') : tr('aiOff')) + '</p>' +
+    (a.configured ? '<p class="muted" style="margin:6px 0 0">' + esc(tr('aiStats', {n: a.answers, h: a.handoffs, limit: a.limit_day}) + ' ' + tr('aiModel', {m: a.model, p: a.provider})) + '</p>' +
+      '<p class="muted" style="margin:6px 0 0">' + esc(tr('aiQuietHint')) + '</p>' : '') +
+    (a.configured && a.can_switch ? '<div class="acts"><button class="btn small' + (a.enabled ? ' sec' : '') + '" type="button" id="aiSwitch" data-on="' + (a.enabled ? '0' : '1') + '">' +
+      esc(tr(a.enabled ? 'aiTurnOff' : 'aiTurnOn')) + '</button></div>' : '') + '</div>';
+  const renderSupport = async () => {
+    const g0 = gen, f = filter.support;
+    const [r, a] = await Promise.all([api('support?status=' + f), api('support/ai')]);
+    if (g0 !== gen) return;
+    if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
+    view(aiCard(a) + segHtml(f, [['waiting', 'supWaiting'], ['all', 'all']]) + (r.items.length ? r.items.map(x =>
+      '<div class="card' + (focus === x.user_id ? ' hl' : '') + '" id="c-' + esc(x.user_id) + '"><div class="ch"><span class="id">' + esc(x.name) + '</span>' +
+      '<span class="st ' + (x.status === 'waiting' ? 'pending' : 'approved') + '">' + esc(tr('sup_' + x.status)) + '</span></div>' +
+      '<p class="muted" style="margin:6px 0 0">' + esc(x.user_id) + (x.tg_username ? ' · @' + esc(x.tg_username) : '') + ' · ' + esc(when(x.last_at)) + '</p>' +
+      '<p class="pre clip3" style="margin:8px 0 0">' + esc(supPreview(x)) + '</p>' +
+      '<div class="acts"><button class="btn small" type="button" data-sup="' + esc(x.user_id) + '">' + esc(tr('supOpen')) + '</button></div></div>').join('')
+      : '<p class="empty">' + esc(tr(f === 'waiting' ? 'supNoneWaiting' : 'empty')) + '</p>'));
+    onSeg(v => { filter.support = v; focus = null; renderSupport(); });
+    $('view').addEventListener('click', e => { const b = e.target.closest('[data-sup]'); if (b) supportSheet(b.dataset.sup); });
+    if ($('aiSwitch')) $('aiSwitch').addEventListener('click', async () => {
+      $('aiSwitch').disabled = true;
+      const x = await api('support/ai', {enabled: $('aiSwitch').dataset.on === '1'});
+      if (!x.ok) { toast(errText(x), true); $('aiSwitch').disabled = false; return; }
+      toast(tr('done')); renderSupport();
+    });
+    if (focus) { const c = $('c-' + focus); if (c) c.scrollIntoView({block: 'center'}); const u = focus; focus = null; supportSheet(u); }
+  };
+  const supMsgHtml = m => '<div class="msg ' + (m.role === 'user' ? 'user' : m.role) + '"><b>' + esc(m.role === 'admin' ? 'FRENZY-ADMIN · ' + (m.sender_name || '') : m.role === 'ai' ? '🤖 FRENZY-AI' : m.sender_name || '') + '</b>' +
+    (m.photo ? '<img class="thumb" data-akey="' + esc(m.photo) + '" alt="">' : '') + (m.body ? '<div class="pre">' + esc(m.body) + '</div>' : '') +
+    '<span class="muted" style="font-size:12px">' + esc(when(m.created_at)) + (m.handoff ? ' · ↪ ' + esc(tr('aiHandedOff')) : '') + '</span></div>';
+  /* the conversation stays fresh while the sheet is open */
+  const supportSheet = async uid => {
+    const q = 'support/messages?user_id=' + encodeURIComponent(uid);
+    const r = await api(q);
+    if (!r.ok) { toast(errText(r), true); return; }
+    const th = r.thread;
+    let last = 0, timer = 0, box = null;
+    const add = items => {
+      if (!box || $('supMsgs') !== box) return;
+      const fresh = items.filter(m => m.id > last);
+      if (!fresh.length) return;
+      const none = box.querySelector('.empty'); if (none) none.remove();
+      box.insertAdjacentHTML('beforeend', fresh.map(supMsgHtml).join(''));
+      last = fresh[fresh.length - 1].id;
+      loadThumbs(); box.scrollTop = box.scrollHeight;
+    };
+    const poll = async () => {
+      clearTimeout(timer);
+      if (!box || $('supMsgs') !== box) return;   /* the sheet was closed or another one opened */
+      const x = await api(q + '&after=' + last);
+      if ($('supMsgs') !== box) return;
+      if (x.ok) { add(x.items); $('supDone').hidden = x.thread.status !== 'waiting'; }
+      timer = setTimeout(poll, document.hidden ? 15e3 : 5e3);
+    };
+    const after = () => { refreshCounts(); if (tab === 'support') renderSupport(); };
+    sheet('<h3>' + esc(tr('tabSupport')) + ' · ' + esc(th.name) + '</h3><p class="muted" style="margin:0 0 8px">' + esc(th.user_id) + (th.tg_username ? ' · @' + esc(th.tg_username) : '') + '</p>' +
+      '<div class="msgs" id="supMsgs"></div><label class="f" for="supText">' + esc(tr('supReplyL')) + '</label><textarea class="i" id="supText" maxlength="2000"></textarea>' +
+      '<p class="muted" style="margin:4px 0 0">' + esc(tr('supReplyHint')) + '</p><p class="err" id="sErr"></p>' +
+      '<div class="acts"><button class="btn" id="supGo" type="button">' + esc(tr('send')) + '</button><button class="btn sec" id="supDone" type="button"' + (th.status === 'waiting' ? '' : ' hidden') + '>' + esc(tr('supDone')) + '</button>' +
+      '<button class="btn sec" type="button" data-close>' + esc(tr('close')) + '</button></div>', () => {
+        box = $('supMsgs');
+        add(r.items);
+        if (!r.items.length) box.innerHTML = '<p class="empty">' + esc(tr('noMessages')) + '</p>';
+        timer = setTimeout(poll, 5e3);
+        $('supGo').addEventListener('click', async () => {
+          const body = $('supText').value.trim();
+          if (!body) { $('sErr').textContent = tr('e_empty'); return; }
+          $('supGo').disabled = true;
+          const x = await api('support/reply', {user_id: uid, body});
+          if ($('supMsgs') !== box) return;
+          $('supGo').disabled = false;
+          if (!x.ok) { $('sErr').textContent = errText(x); return; }
+          $('supText').value = ''; $('sErr').textContent = '';
+          await poll();
+          after();
+        });
+        $('supDone').addEventListener('click', async () => {
+          const x = await api('support/done', {user_id: uid});
+          if (!x.ok) { $('sErr').textContent = errText(x); return; }
+          closeSheet(); toast(tr('done')); after();
         });
       });
   };

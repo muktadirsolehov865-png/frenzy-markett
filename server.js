@@ -10,7 +10,8 @@
      ADMIN_ALIF     Telegram ID of the admin of Balance 2
      optional:
      BACKUP_CHAT_ID a private Telegram channel (the bot is its admin) for the daily copy and for copies of pictures
-     SUPPORT_URL    where the support button leads (default: the Telegram channel)
+     GROQ_API_KEY   turns on the AI helper in the chats (Groq); or ANTHROPIC_API_KEY for Claude.
+                    AI_MODEL another model, AI_USER_LIMIT answers per person per hour (20), AI_DAILY_LIMIT per day (500)
      PORT, RAILWAY_PUBLIC_DOMAIN are set by Railway; SITE_URL only if the site has its own domain */
 const http = require('http');
 const fs = require('fs');
@@ -110,7 +111,7 @@ const handleApi = async (req, res, url) => {
 };
 
 /* ---------- user API: accounts ---------- */
-userRoute('GET /api/config', {}, async () => [200, {telegram: !!tgm.state.name, bot: tgm.state.name || null, support: process.env.SUPPORT_URL || 'https://t.me/frenzy_market'}]);
+userRoute('GET /api/config', {}, async () => [200, {telegram: !!tgm.state.name, bot: tgm.state.name || null}]);
 userRoute('POST /api/login', {}, async c => { const r = await auth.login(c.body, c.ip); return [r.status, r.body]; });
 userRoute('POST /api/auth/start', {}, async c => {
   if (!tgm.state.name) return [503, {error: 'no_bot'}];

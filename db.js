@@ -426,6 +426,49 @@ CREATE TABLE admin_roles (
   added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, role)
 );
+`,
+/* 4: the support chat inside the site: one conversation per person, answered by the AI helper (when it is switched on)
+   and by the admins from the panel. Messages are never changed or deleted. Small site settings (the AI switch) live in app_settings.
+   The AI also answers in deal chats when asked ("@AI"): its messages there have the role 'ai'. */
+`
+CREATE TABLE support_threads (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'answered', 'ai')),
+  last_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  user_read BIGINT NOT NULL DEFAULT 0,
+  told_admins_at TIMESTAMPTZ,
+  told_user_at TIMESTAMPTZ,
+  ai_quiet_until TIMESTAMPTZ,
+  ai_from BIGINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX support_threads_list ON support_threads(status, last_at);
+CREATE TABLE support_messages (
+  id BIGSERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES support_threads(user_id),
+  sender_id TEXT REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('user', 'admin', 'ai')),
+  body TEXT CHECK (length(body) <= 4000),
+  file_id BIGINT REFERENCES files(id),
+  handoff BOOLEAN NOT NULL DEFAULT false,
+  reply_to BIGINT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (body IS NOT NULL OR file_id IS NOT NULL),
+  CHECK ((role = 'ai') = (sender_id IS NULL)),
+  CHECK (reply_to IS NULL OR role = 'ai')
+);
+CREATE INDEX support_messages_user ON support_messages(user_id, id);
+CREATE INDEX support_messages_ai ON support_messages(created_at) WHERE role = 'ai';
+CREATE TABLE app_settings (
+  key TEXT PRIMARY KEY CHECK (length(key) <= 40),
+  value TEXT NOT NULL CHECK (length(value) <= 200),
+  updated_by TEXT REFERENCES users(id),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TRIGGER support_messages_ro BEFORE UPDATE OR DELETE ON support_messages FOR EACH ROW EXECUTE FUNCTION forbid_change();
+ALTER TABLE messages DROP CONSTRAINT messages_role_check;
+ALTER TABLE messages ADD CONSTRAINT messages_role_check CHECK (role IN ('buyer', 'seller', 'admin', 'system', 'ai'));
+CREATE INDEX messages_ai ON messages(created_at) WHERE role = 'ai';
 `
 ];
 

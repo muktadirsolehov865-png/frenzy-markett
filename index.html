@@ -376,6 +376,8 @@ html.lock{overflow:hidden}
 .pv{padding-bottom:.3em;margin-bottom:-.3em}
 .cstep{padding:calc(var(--u) * 8) calc(var(--u) * 14);border-radius:99px;background:rgba(128,245,32,.13);color:#80f520;font-weight:700;font-size:calc(var(--u) * 21);white-space:nowrap}
 .cstep.fin{background:rgba(255,255,255,.08);color:#cfd2cf}
+.seg .sbdg{min-width:calc(var(--u) * 34);height:calc(var(--u) * 34);margin-left:calc(var(--u) * 10);padding:0 calc(var(--u) * 9);display:grid;place-items:center;border-radius:99px;background:#f70214;color:#fff;font-size:calc(var(--u) * 21)}
+.seg .sbdg[hidden]{display:none}
 .unr{flex:none;min-width:calc(var(--u) * 38);height:calc(var(--u) * 38);padding:0 calc(var(--u) * 10);display:grid;place-items:center;border-radius:99px;background:#49fd04;color:#032200;font-weight:700;font-size:calc(var(--u) * 22)}
 .home .cempty{margin:calc(var(--u) * 40) 0;text-align:center;color:#9a9c9a;font-size:calc(var(--u) * 27)}
 .home .cnote{margin:calc(var(--u) * 28) calc(var(--u) * 10) 0;color:#7f857e;font-size:calc(var(--u) * 23);line-height:1.45;text-align:center}
@@ -458,7 +460,13 @@ a.prow:hover,button.prow:hover,label.prow:hover{background:rgba(73,253,4,.05)}
 .m .who svg{width:calc(var(--u) * 24);height:calc(var(--u) * 28);color:#1df905}
 .m.s-admin{border-color:#1f8f16;background:#04200a}
 .m.s-admin .who{color:#49fd04}
+.m.s-ai{border-color:#1f8f16;background:#04200a}
+.m.s-ai .who{color:#49fd04}
+.m.typing .mb{color:#a9b8a5;animation:fmBlink 1.2s ease-in-out infinite}
+@keyframes fmBlink{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.m.typing .mb{animation:none}}
 .m.s-me{align-self:flex-end;border-color:#2f8f1e;border-radius:calc(var(--u) * 26) calc(var(--u) * 26) calc(var(--u) * 8) calc(var(--u) * 26);background:linear-gradient(180deg,#1d6812,#17550e)}
+.m .mb{white-space:pre-wrap}
 .m time{display:block;margin-top:calc(var(--u) * 6);text-align:right;color:#8d958c;font-size:calc(var(--u) * 20)}
 .m.s-me time{color:#cde8c2}
 .home .sys{align-self:center;max-width:90%;padding:calc(var(--u) * 10) calc(var(--u) * 20);border-radius:calc(var(--u) * 20);background:rgba(255,255,255,.06);color:#aeb3ad;font-size:calc(var(--u) * 22);line-height:1.4;text-align:center}
@@ -467,6 +475,9 @@ a.prow:hover,button.prow:hover,label.prow:hover{background:rgba(73,253,4,.05)}
 .cvclip,.cvsend{flex:none;width:calc(var(--u) * 86);height:calc(var(--u) * 86);display:grid;place-items:center;padding:0;border-radius:50%}
 .cvclip{border:calc(var(--u) * 2) solid #2a3a28;background:#0a120a;color:#cfd3cf}
 .cvclip svg{width:calc(var(--u) * 40);height:calc(var(--u) * 40)}
+.cvai[hidden]{display:none}
+.cvai svg{width:calc(var(--u) * 38);height:calc(var(--u) * 44)}
+.cvai[aria-pressed="true"]{border-color:#49fd04;color:#49fd04;background:#0b2a06;box-shadow:0 0 calc(var(--u) * 14) rgba(76,249,8,.45)}
 .cvsend{border:0;color:#032200;background:linear-gradient(180deg,#58fb16,#4cf908 50%,#47f504);box-shadow:0 0 calc(var(--u) * 16) rgba(76,249,8,.45)}
 .cvsend svg{width:calc(var(--u) * 40);height:calc(var(--u) * 40);margin-left:calc(var(--u) * -4)}
 .cvrow input{flex:1;height:calc(var(--u) * 86);padding:0 calc(var(--u) * 28);border:calc(var(--u) * 2.4) solid #2a3a28;border-radius:999px;background:#070c07;outline:0;font-size:max(16px,calc(var(--u) * 30))}
@@ -568,6 +579,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .ovcta .ctabtn:disabled{opacity:.5}
 .notes li small{display:block;margin-top:4px;color:#8d948c;font-size:12.5px}
 .notes li.none::before{display:none}
+.notes li[data-k]{cursor:pointer}
 .notes ul{max-height:60vh;overflow-y:auto;margin:0;padding:0;list-style:none}
 .provseg button:focus-visible,.payto:focus-visible,.copybtn:focus-visible,.cards button:focus-visible,.allbtn:focus-visible,.hcancel:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* account page: seller and description */
@@ -729,6 +741,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   <symbol id="i-star" viewBox="0 0 39 36"><path d="M19.5 3l4.6 10 10.9 1.2-8.1 7.3 2.3 10.7-9.7-5.6-9.7 5.6 2.3-10.7-8.1-7.3 10.9-1.2z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></symbol>
   <symbol id="i-check" viewBox="0 0 22 22"><rect width="22" height="22" rx="4.5" fill="#14f00a"/><path d="M5.5 11.5l3.8 3.8 7.2-7.8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-shield" viewBox="0 0 60 70"><path d="M30 3.5l24 8.5v18.5c0 16.5-10.2 29.8-24 35.5C16.2 60.3 6 47 6 30.5V12z" fill="#021a04" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><path d="M18.5 35l8 8L42 27" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 28"><path d="M12 6V3.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="2.6" r="1.8" fill="currentColor"/><rect x="3.2" y="7" width="17.6" height="14" rx="4.5" fill="#021a04" stroke="currentColor" stroke-width="2.2"/><circle cx="9" cy="13.4" r="1.9" fill="currentColor"/><circle cx="15" cy="13.4" r="1.9" fill="currentColor"/><path d="M9.3 17.4h5.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M1.2 12v4.2M22.8 12v4.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="i-headset" viewBox="0 0 67 68"><path d="M10 40v-8a23.5 23.5 0 0 1 47 0v8" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/><rect x="3" y="34" width="14" height="21" rx="6" fill="currentColor"/><rect x="50" y="34" width="14" height="21" rx="6" fill="currentColor"/><path d="M57 53c0 7.5-6 11-14.5 11H38" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><rect x="28.5" y="59.5" width="11" height="8" rx="4" fill="currentColor"/><circle cx="33.5" cy="34" r="2.2" fill="currentColor"/></symbol>
   <symbol id="i-chev" viewBox="0 0 14 24"><path d="M2.5 2.5l9 9.5-9 9.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-home" viewBox="0 0 51 44"><path fill-rule="evenodd" d="M25.5 2.5L3 22h6v19.5h33V22h6zM21 41.5V29.5h9v12z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></symbol>
@@ -793,7 +806,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <h2 class="pgt t" id="chatTitle" data-i="chats"></h2>
       <div class="seg" id="seg" role="group">
         <button type="button" data-s="deals" aria-pressed="true"><span class="t" data-i="segDeals"></span></button>
-        <button type="button" data-s="support" aria-pressed="false"><span class="t" data-i="segSupport"></span></button>
+        <button type="button" data-s="support" aria-pressed="false"><span class="t" data-i="segSupport"></span><b class="sbdg t" id="supBadge" hidden></b></button>
       </div>
       <div class="clist" id="clist"></div>
       <p class="cempty" id="cempty" data-i="noChats" hidden></p>
@@ -926,6 +939,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <div class="cvprev" id="cvPrev" hidden><img id="cvPrevImg" alt=""><button class="rm" id="cvPrevX" type="button" data-al="removePhoto"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <div class="cvrow">
         <button class="cvclip" id="cvClip" type="button" data-al="attach"><svg aria-hidden="true"><use href="#i-clip"/></svg></button>
+        <button class="cvclip cvai" id="cvAI" type="button" aria-pressed="false" data-al="aiAskBtn" hidden><svg aria-hidden="true"><use href="#i-bot"/></svg></button>
         <input id="cvText" type="text" maxlength="1000" enterkeyhint="send" data-ph="msgPh" data-al="msgPh">
         <button class="cvsend" id="cvSend" type="submit" data-al="send"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
       </div>
@@ -1069,7 +1083,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   }
   /* ---------- the catalog and deals come from the server; prices are whole dirams, shown in somoni ---------- */
   const IMGS = {gem: 'data:image/png;base64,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'};
-  let ACC = [], DEALS = [], MYL = [], SUPPORT = 'https://t.me/frenzy_market';
+  let ACC = [], DEALS = [], MYL = [], SUP_UNREAD = 0;
   const photoUrl = k => '/api/photo?key=' + encodeURIComponent(k);
   const priceOf = a => som(a.price);
 
@@ -1444,7 +1458,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('howList').innerHTML = t.howList.map(x => '<li>' + esc(x) + '</li>').join('');
     renderGrid(); renderNotesHead(); renderChats(); renderPhotos();
     if (cur >= 0) renderAcc();
-    if (curDeal) renderDeal();
+    if (curDeal === 'support') renderSupport(); else if (curDeal) renderDeal();
     if (document.body.dataset.view === 'home' && !$('pgReviews').hidden) loadReviews();
     renderProfile();
   };
@@ -1738,6 +1752,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     else if (home && h === 'topup') openDeposit(true);
     else if (home && h === 'withdraw') openWithdraw(true);
     else if (home && h === 'history') openHistory(true);
+    else if (home && h === 'support') openSupport(true);
     else if (openPg) hideOv(openPg);
   };
   const openAcc = (i, viaHash) => {
@@ -1775,12 +1790,18 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('cempty').hidden = !deals || DEALS.length > 0;
     $('cnote').hidden = !deals;
     $('supBox').hidden = deals; $('newt').hidden = deals;
-    const total = DEALS.reduce((n, d) => n + (d.unread || 0), 0);
+    $('supBadge').textContent = SUP_UNREAD; $('supBadge').hidden = !SUP_UNREAD;
+    const total = DEALS.reduce((n, d) => n + (d.unread || 0), 0) + SUP_UNREAD;
     $('chatBadge').textContent = total; $('chatBadge').hidden = !total;
   }
   async function loadDeals() {
     if (!store.get('fm-session')) return;
+    loadSupUnread();
     try { const r = await api('purchases'); if (r.ok) { DEALS = r.items; renderChats(); renderProfileLists(); } } catch (e) {}
+  }
+  /* answers from support that the person has not seen yet */
+  async function loadSupUnread() {
+    try { const r = await api('support/unread'); if (r.ok && curDeal !== 'support') { SUP_UNREAD = r.unread; renderChats(); } } catch (e) {}
   }
   setInterval(() => { if (document.body.dataset.view === 'home' && !document.hidden && !curDeal) loadDeals(); }, 30e3);
   $('clist').addEventListener('click', e => { const r = e.target.closest('[data-d]'); if (r) openDeal(r.dataset.d); });
@@ -1791,10 +1812,63 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   const resetComposer = () => { dropAttach(); $('cvText').value = ''; };
   function stopDeal() { curDeal = null; dealData = null; dealMsgs = []; lastMsg = 0; clearTimeout(dealT); resetComposer(); }
   const openDeal = (id, viaHash) => {
-    if (curDeal !== id) { stopDeal(); curDeal = id; $('cvMsgs').innerHTML = ''; $('cvDeal').hidden = true; }
+    if (curDeal !== id) { stopDeal(); curDeal = id; $('cvMsgs').innerHTML = ''; $('cvDeal').hidden = true; dealTyping = false; setAsk(false); $('cvAI').hidden = !dealAI; }
     showOv(cv, id, viaHash, $('cvBack'));
     pollDeal(true);
   };
+  /* support: the same chat screen, without the deal on top; the admins answer from their panel, here on the site */
+  let dealAI = false, dealTyping = false, askAI = false;
+  const ASKS_AI = /(^|\s)@(ai|аи|ии)(?![\p{L}\p{N}])/iu;
+  /* the robot button: the next message is a question to the AI ("@AI" in front) */
+  const setAsk = on => {
+    askAI = !!on;
+    $('cvAI').setAttribute('aria-pressed', askAI ? 'true' : 'false');
+    $('cvText').placeholder = askAI ? T[lang].aiAskPh : T[lang].msgPh;
+  };
+  const openSupport = viaHash => {
+    $('cvAI').hidden = true; setAsk(false);
+    if (curDeal !== 'support') { stopDeal(); curDeal = 'support'; $('cvMsgs').innerHTML = ''; }
+    $('cvDeal').hidden = true;
+    $('cvTitle').textContent = T[lang].supportT; $('cvId').textContent = 'FRENZY-MARKET';
+    showOv(cv, 'support', viaHash, $('cvBack'));
+    pollSupport(true);
+  };
+  let supAI = false, supTyping = false;
+  const showTyping = on => {
+    const box = $('cvMsgs'), el = $('cvTyping');
+    if (on && !el) {
+      const end = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+      box.insertAdjacentHTML('beforeend', '<div class="m s-ai typing" id="cvTyping"><span class="who"><svg aria-hidden="true"><use href="#i-bot"/></svg>FRENZY-AI</span><span class="mb">' + esc(T[lang].aiTyping) + '</span></div>');
+      if (end) box.scrollTop = box.scrollHeight;
+    }
+    if (!on && el) el.remove();
+  };
+  function renderSupport() {
+    $('cvTitle').textContent = T[lang].supportT; $('cvId').textContent = 'FRENZY-MARKET';
+    const box = $('cvMsgs');
+    box.innerHTML = '<p class="sys">' + esc(supAI ? T[lang].aiWelcome : T[lang].supWelcome) + '</p>' + dealMsgs.map(msgHtml).join('');
+    authImgs(box);
+    showTyping(supTyping);
+    box.scrollTop = box.scrollHeight;
+  }
+  async function pollSupport(first) {
+    clearTimeout(dealT);
+    if (curDeal !== 'support') return;
+    let r = null;
+    try { r = await api('support?after=' + (first ? 0 : lastMsg)); } catch (e) {}
+    if (curDeal !== 'support') return;
+    if (r && r.ok) {
+      const fresh = first ? r.items : r.items.filter(x => x.id > lastMsg);
+      if (first) dealMsgs = [];
+      dealMsgs = dealMsgs.concat(fresh);
+      if (dealMsgs.length) lastMsg = dealMsgs[dealMsgs.length - 1].id;
+      supAI = !!r.ai; supTyping = !!r.typing;
+      if (first) renderSupport();
+      else { if (fresh.length) { showTyping(false); appendMsgs(fresh); } showTyping(supTyping); }
+      if (SUP_UNREAD) { SUP_UNREAD = 0; renderChats(); }   /* the server marks the answers seen */
+    }
+    dealT = setTimeout(() => pollSupport(), supTyping ? 1200 : document.hidden ? 15e3 : 4e3);   /* quicker while the AI writes */
+  }
   const sysText = x => {
     const t = T[lang], p = Object.assign({id: curDeal}, x.params);
     for (const k of ['price', 'dc', 'alif']) if (typeof p[k] === 'number') p[k] = som(p[k]);
@@ -1804,7 +1878,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     const t = T[lang];
     if (m.role === 'system') return '<p class="sys">' + esc(sysText(m.sys || {})) + '<time>' + esc(when(m.created_at)) + '</time></p>';
     const me = m.sender_id === uid, cls = me ? 'me' : m.role;
-    const who = me ? '' : '<span class="who">' + (m.role === 'admin' ? '<svg aria-hidden="true"><use href="#i-shield"/></svg>FRENZY-ADMIN' : esc(m.role === 'seller' ? t.seller : t.buyer)) + '</span>';
+    const who = me ? '' : '<span class="who">' + (m.role === 'admin' ? '<svg aria-hidden="true"><use href="#i-shield"/></svg>FRENZY-ADMIN'
+      : m.role === 'ai' ? '<svg aria-hidden="true"><use href="#i-bot"/></svg>FRENZY-AI' : esc(m.role === 'seller' ? t.seller : t.buyer)) + '</span>';
     return '<div class="m s-' + cls + '">' + who + (m.photo ? '<img class="mimg" data-akey="' + esc(m.photo) + '" alt="">' : '') +
       (m.body ? '<span class="mb">' + esc(m.body) + '</span>' : '') + '<time>' + esc(when(m.created_at)) + '</time></div>';
   };
@@ -1812,7 +1887,11 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   const authImgs = root => root.querySelectorAll('img[data-akey]:not([src])').forEach(async img => {
     try {
       const r = await fetch('/api/file?key=' + encodeURIComponent(img.dataset.akey), {headers: {Authorization: 'Bearer ' + store.get('fm-session')}});
-      if (r.ok) img.src = URL.createObjectURL(await r.blob());
+      if (!r.ok) return;
+      /* a chat that was at its end stays there while a picture opens up */
+      const box = img.closest('.msgs');
+      if (box) img.addEventListener('load', () => { if (box.scrollHeight - box.scrollTop - box.clientHeight - img.offsetHeight < 120) box.scrollTop = box.scrollHeight; }, {once: true});
+      img.src = URL.createObjectURL(await r.blob());
     } catch (e) {}
   });
   function renderDeal() {
@@ -1845,7 +1924,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('cvActs').innerHTML = acts.map(([k, label, cls]) => '<button class="dbtn ' + cls + '" type="button" data-act="' + k + '">' + esc(label) + '</button>').join('');
     $('cvActs').hidden = !acts.length;
     const box = $('cvMsgs');
-    box.innerHTML = dealMsgs.map(msgHtml).join('');
+    box.innerHTML = (dealAI ? '<p class="sys">' + esc(t.aiDealHint) + '</p>' : '') + dealMsgs.map(msgHtml).join('');
+    showTyping(dealTyping);
+    if (askAI) $('cvText').placeholder = t.aiAskPh;
     authImgs(box);
     box.scrollTop = box.scrollHeight;
   }
@@ -1868,13 +1949,17 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       if (dealMsgs.length) lastMsg = dealMsgs[dealMsgs.length - 1].id;
       const old = dealData, base = DEALS.find(x => x.id === id) || {};
       dealData = Object.assign({}, base, r.purchase, {dispute: r.dispute, review: (old && old.review) || base.review, photo: base.photo || (old && old.photo)});
-      const changed = !old || old.status !== dealData.status || old.cancel_asked !== dealData.cancel_asked;
-      if (first || changed) renderDeal(); else if (fresh.length) appendMsgs(fresh);
+      const changed = !old || old.status !== dealData.status || old.cancel_asked !== dealData.cancel_asked || dealAI !== !!r.ai;
+      dealAI = !!r.ai; dealTyping = !!r.typing;
+      $('cvAI').hidden = !dealAI;
+      if (!dealAI && askAI) setAsk(false);
+      if (first || changed) renderDeal();
+      else { if (fresh.length) { showTyping(false); appendMsgs(fresh); } showTyping(dealTyping); }
       if (changed && !first) { loadDeals(); loadWallets(); loadListings(); loadNotes(); }
       if (base.unread) { base.unread = 0; renderChats(); }
       if (!base.id && first) loadDeals().then(() => { if (curDeal === id) { const b = DEALS.find(x => x.id === id); if (b) { dealData.photo = b.photo; renderDeal(); } } });
     } else if (r && r.status === 404) { toast(T[lang].e_not_found, true); back(); return; }
-    dealT = setTimeout(() => pollDeal(), document.hidden ? 15e3 : 4e3);
+    dealT = setTimeout(() => pollDeal(), dealTyping ? 1200 : document.hidden ? 15e3 : 4e3);   /* quicker while the AI writes */
   }
   const dealAct = async (path, body, okMsg) => {
     if (dealBusy) return false;
@@ -2335,7 +2420,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   };
   function renderNotes() {
     $('badge').hidden = !NOTES.unread; $('badge').textContent = NOTES.unread > 9 ? '9+' : String(NOTES.unread);
-    $('notesList').innerHTML = NOTES.items.length ? NOTES.items.map(n => '<li><span>' + esc(noteText(n)) + '<small>' + esc(when(n.created_at)) + '</small></span></li>').join('')
+    $('notesList').innerHTML = NOTES.items.length ? NOTES.items.map(n => '<li' + (n.kind === 'supportReply' ? ' data-k="support"' : '') + '><span>' + esc(noteText(n)) + '<small>' + esc(when(n.created_at)) + '</small></span></li>').join('')
       : '<li class="none">' + esc(T[lang].notesEmpty) + '</li>';
   }
   async function loadNotes() {
@@ -2349,8 +2434,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   };
   setInterval(() => { if (document.body.dataset.view === 'home' && !document.hidden) loadNotes(); }, 60e3);
   $('seg').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { seg = b.dataset.s; renderChats(); } });
-  $('newt').addEventListener('click', () => { location.href = SUPPORT; });
+  $('newt').addEventListener('click', () => openSupport());
   $('cvClip').addEventListener('click', () => $('cvFile').click());
+  $('cvAI').addEventListener('click', () => { setAsk(!askAI); $('cvText').focus(); });
   $('cvFile').addEventListener('change', e => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -2369,11 +2455,15 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     dealBusy = true; $('cvSend').disabled = true;
     try {
       const photo = attachFile ? await upload(await shrink(attachFile), 'chat') : null;
-      const r = await api('purchases/message', {id: curDeal, body: text, photo});
+      const sup = curDeal === 'support';
+      const body = !sup && askAI && text && !ASKS_AI.test(text) ? '@AI ' + text : text;
+      const r = sup ? await api('support', {body, photo}) : await api('purchases/message', {id: curDeal, body, photo});
       if (!r.ok) throw new Error(r.error || 'server');
       resetComposer();
+      if (!sup) { setAsk(false); if (r.ai) dealTyping = true; }
       dealBusy = false;
-      await pollDeal();
+      await (sup ? pollSupport() : pollDeal());
+      $('cvMsgs').scrollTop = $('cvMsgs').scrollHeight;   /* one's own message is always in view */
     } catch (x) { toast(dealErr({error: /fetch|network/i.test(x.message) ? 'net' : x.message}), true); }
     dealBusy = false; $('cvSend').disabled = false;
   });
@@ -2461,6 +2551,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   $('ovBuy').addEventListener('click', () => { if (cur >= 0) openBuy(ACC[cur]); });
   $('heroBtn').addEventListener('click', toCatalog);
   $('fab').addEventListener('click', () => go('support'));
+  $('notesList').addEventListener('click', e => { if (e.target.closest('[data-k="support"]')) { closeNotes(); openSupport(); } });
   bellBtn.addEventListener('click', e => {
     e.stopPropagation();
     const open = notes.hidden;
@@ -2501,7 +2592,6 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   const boot = async () => {
     setMode(store.get('fm-mode') === 'login' ? 'login' : 'reg');
     apply();
-    api('config').then(r => { if (r && r.ok && r.support) SUPPORT = r.support; }).catch(() => {});
     const link = /^#login=([\w-]{10,80})$/.exec(location.hash);
     if (link) {
       history.replaceState(null, '', location.pathname + location.search);

@@ -60,10 +60,10 @@ const post = async (x, {kind, refType = null, refId = null, idem = null, actor, 
 };
 
 /* ---------- notifications: a row on the site and a message from the bot, in the person's language ---------- */
-const notify = async (x, uid, kind, params = {}) => {
+const notify = async (x, uid, kind, params = {}, hash) => {
   await x.query('INSERT INTO notifications (user_id, kind, params) VALUES ($1, $2, $3)', [uid, kind, params]);
   const u = await x.one('SELECT tg_id, lang FROM users WHERE id = $1', [uid]);
-  return () => tellUser(u, kind, params);   /* sent after the commit */
+  return () => tellUser(u, kind, params, hash);   /* sent after the commit */
 };
 /* people see "Balance 1 / Balance 2"; admins see the bank behind each, as they handle the real money */
 const fill = (lang, params, forAdmin) => {
@@ -73,11 +73,12 @@ const fill = (lang, params, forAdmin) => {
   if (params.bank) out.bank = BANK_CODES.includes(params.bank) ? t(lang, 'site.bk_' + params.bank) : params.bank;
   return out;
 };
-const tellUser = (u, kind, params) => {
+/* the button opens the site, or a place in it (#support) */
+const tellUser = (u, kind, params, hash) => {
   if (!u || !tgm.enabled) return;
   const text = t(u.lang, 'notify.' + kind, fill(u.lang, params));
   const site = SITE_URL();
-  return tgm.say(u.tg_id, text, site ? {inline_keyboard: [[{text: t(u.lang, 'bot.openBtn'), url: site}]]} : null);
+  return tgm.say(u.tg_id, text, site ? {inline_keyboard: [[{text: t(u.lang, 'bot.openBtn'), url: site + (hash ? '/#' + hash : '')}]]} : null);
 };
 const adminIdsEnv = provider => {
   const ids = [];
