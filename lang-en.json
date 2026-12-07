@@ -42,7 +42,7 @@
   "listingOk": "✅ Listing {id} passed the check and is now in the catalog.",
   "listingNo": "❌ Listing {id} was declined. Reason: {reason}",
   "saleNew": "🛒 Account {listing} was bought ({price}), deal {id}. The money is held in escrow. Open the chat and hand the account over to the buyer.",
-  "dealDelivered": "📦 The seller in deal {id} has handed over the account. Check it and, if all is well, tap “Received”.",
+  "dealDelivered": "📦 The seller in deal {id} has handed over the account. Read the notice in the chat: you have 24 hours to change the account details. If all is well, tap “Received”.",
   "dealPaid": "💰 Deal {id} is complete: {total} added to your wallets (after the 10% fee).",
   "dealCancelAsk": "↩️ The buyer in deal {id} asks to cancel it. If you agree, tap “Cancel” in the chat.",
   "dealCancelled": "↩️ Deal {id} was cancelled. {price} went back to the wallets you paid from.",
@@ -57,7 +57,11 @@
   "adminAdded": "👮 You are now a FRENZY-MARKET admin: {roles}. To sign in to the panel you need your site password and a code from the bot.",
   "supportReply": "💬 FRENZY-MARKET support has answered you. Read it on the site: Chat → Support.",
   "adminSupport": "💬 New support question from {user}:\n{text}\nAnswer it in the panel.",
-  "adminSupportAI": "🤖 The AI passed a question to the admins — {user}:\n{text}\nAnswer it in the panel."
+  "adminSupportAI": "🤖 The AI passed a question to the admins — {user}:\n{text}\nAnswer it in the panel.",
+  "dealSellerLate": "⏰ Deal {id}: the seller has not handed over the account within 24 hours. You can now cancel the deal yourself and the money returns to your wallet.",
+  "dealSellerLateSeller": "⏰ Deal {id}: 24 hours have passed and you have not handed over the account. The buyer can now cancel the deal. If you are ready, hand it over soon.",
+  "dealCancelledLate": "↩️ Deal {id} was cancelled: the buyer cancelled it because the account was not handed over within 24 hours.",
+  "dealAutoDone": "✅ Deal {id} is complete: 24 hours passed after the handover and the money went to the seller."
  },
  "site": {
   "code": "EN",
@@ -288,7 +292,7 @@
   "wdRemember": "Remember this card",
   "wdHint": "The amount leaves your wallet right away. This wallet’s admin sends it to your card. If it is not done within 24 hours, we will tell you.",
   "wdSend": "Send request",
-  "wdSent": "Request received.",
+  "wdSent": "Request received. Your money will be sent within 24 hours.",
   "wdCancel": "Cancel",
   "wdCancelled": "Request cancelled, the money is back in your wallet.",
   "histTitle": "Wallet history",
@@ -453,7 +457,18 @@
   "aiAskPh": "Question for FRENZY-AI…",
   "aiAskBtn": "Ask the AI",
   "aiDealFail": "I can't answer right now. If there is a problem, press \"Open a dispute\" or write to support.",
-  "aiLimit": "The AI question limit is used up for now. Ask later or write to support."
+  "aiLimit": "The AI question limit is used up for now. Ask later or write to support.",
+  "sy_buyerNotice": "⚠️ IMPORTANT NOTICE TO THE BUYER\n\nDear buyer!\n\nThe seller has handed over the account you bought. From this moment you have 24 hours to change all the email details linked to the account and take the account's security fully into your own hands.\n\nImportant rules:\n\n1. Within 24 hours you must change the account's email, recovery details and other related details.\n2. The FRENZY-MARKET administration transfers the sale amount to the seller within 24 hours.\n3. These 24 hours are set as a period for checking the account and securing it.\n4. After the 24 hours end and the amount is transferred to the seller, the administration takes no responsibility for complaints about the account being taken back, changed login details or later security problems.\n\nImportant: if you do not fully change the account details within this period, the risk of losing access is yours.\n\nBy using FRENZY-MARKET you accept these terms.\n\nThank you for your trust!\n\nFRENZY-MARKET\nSecurity and trust in every deal.",
+  "sy_sellerLate": "The seller did not hand over the account within 24 hours. The buyer can now cancel the deal alone.",
+  "sy_cancelledLate": "The buyer cancelled the deal because the account was not handed over within 24 hours. {price} went back to the buyer.",
+  "sy_autoCompleted": "24 hours passed after the handover with no dispute. The money went to the seller ✓",
+  "dlHandOver": "⏰ The seller must hand over the account by {time}.",
+  "dlLate": "⏰ The seller has not handed over the account within 24 hours. You can cancel the deal and get the money back.",
+  "dlLateSeller": "⏰ 24 hours have passed. The buyer can now cancel the deal, so hand the account over soon.",
+  "dlRelease": "⏰ Unless a dispute is opened, the money goes to the seller at {time}.",
+  "actCancelNow": "Cancel and get the money back",
+  "cfCancelNow": "The seller has not handed over the account within 24 hours. Cancel the deal and return the money to your wallets?",
+  "wd24": "Your money will be sent within 24 hours."
  },
  "admin": {
   "title": "Admin panel",
@@ -684,6 +699,7 @@
   "aiStats": "Last 24 hours: {n} answers, {h} passed to admins. Daily limit: {limit}.",
   "aiQuietHint": "When you answer in a chat, the AI stays quiet there for 12 hours. \"No answer needed\" lets it answer again.",
   "aiHandedOff": "passed to an admin",
-  "aiModel": "Model: {m} ({p})."
+  "aiModel": "Model: {m} ({p}).",
+  "noticeToBuyer": "⚠️ The buyer got the notice: 24 hours to change the account details (only the buyer sees it)."
  }
 }

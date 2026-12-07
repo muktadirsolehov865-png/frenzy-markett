@@ -595,7 +595,13 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .ovcta .ctabtn:disabled{opacity:.5;cursor:default}
 /* deal chat */
 .dban{margin:calc(var(--u) * 14) 0 0;padding:calc(var(--u) * 14) calc(var(--u) * 18);border-radius:calc(var(--u) * 16);background:#2a2208;color:#ffb020;font-size:calc(var(--u) * 23);line-height:1.35}
-.dban[hidden],.dacts[hidden],.steps[hidden]{display:none}
+.dban[hidden],.dacts[hidden],.steps[hidden],.dtime[hidden]{display:none}
+.home .dtime{margin:calc(var(--u) * 16) 0 0;color:#cfe8c8;font-size:calc(var(--u) * 23);line-height:1.4;text-align:center}
+.home .notice{align-self:stretch;margin:calc(var(--u) * 4) 0;padding:calc(var(--u) * 22) calc(var(--u) * 24);border:calc(var(--u) * 3) solid #f5a623;border-radius:calc(var(--u) * 24);background:#1d1505;color:#f2efe6;font-size:calc(var(--u) * 24);line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.home .notice b{display:block;margin-bottom:calc(var(--u) * 10);color:#ffb020;font-size:calc(var(--u) * 27)}
+.home .notice time{display:block;margin-top:calc(var(--u) * 10);color:#9a9c9a;font-size:calc(var(--u) * 19);text-align:right}
+.home .wd24{display:flex;align-items:center;gap:calc(var(--u) * 14);margin:calc(var(--u) * 24) calc(var(--u) * 4) 0;padding:calc(var(--u) * 18) calc(var(--u) * 20);border:calc(var(--u) * 2) solid #2e7d1f;border-radius:calc(var(--u) * 20);background:#0b1f08;color:#d9f5cf;font-weight:700;font-size:calc(var(--u) * 25);line-height:1.35}
+.home .wd24 svg{flex:none;width:calc(var(--u) * 40);height:calc(var(--u) * 40);color:#49fd04}
 .dacts{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 10);margin-top:calc(var(--u) * 16)}
 .dbtn{flex:1 1 auto;height:calc(var(--u) * 72);padding:0 calc(var(--u) * 22);border:0;border-radius:99px;font-weight:700;font-size:calc(var(--u) * 24)}
 .dbtn.go{background:#48fb01;color:#032200}
@@ -931,6 +937,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <div class="dacc"><img id="cvImg" alt=""><span><b class="t" id="cvAcc"></b><small class="t" id="cvAccId"></small></span><b class="pr t" id="cvPrice"></b></div>
       <ol class="steps" id="cvSteps"></ol>
       <p class="stnow t" id="cvNow"></p>
+      <p class="dtime" id="cvTime" hidden></p>
       <p class="dban" id="cvBan" hidden></p>
       <div class="dacts" id="cvActs" hidden></div>
     </div>
@@ -1021,7 +1028,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <h3 class="sec"><span class="t" data-i="wdHolder"></span><i class="req">*</i></h3>
       <input class="inp" id="wHolder" maxlength="80" autocomplete="cc-name" data-al="wdHolder">
       <label class="chk"><input type="checkbox" id="wRemember" checked><span data-i="wdRemember"></span></label>
-      <p class="hint" style="margin-top:calc(var(--u) * 22)" data-i="wdHint"></p>
+      <p class="wd24"><svg aria-hidden="true"><use href="#i-clock"/></svg><span class="t" data-i="wd24"></span></p>
+      <p class="hint" style="margin-top:calc(var(--u) * 16)" data-i="wdHint"></p>
     </form>
     <div class="ovcta"><button class="ctabtn" id="wSubmit" type="submit" form="wvForm"><svg aria-hidden="true"><use href="#i-send"/></svg><span class="t" data-i="wdSend"></span></button></div>
   </section>
@@ -1876,6 +1884,10 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   };
   const msgHtml = m => {
     const t = T[lang];
+    if (m.role === 'system' && m.sys && m.sys.kind === 'buyerNotice') {
+      const lines = sysText(m.sys).split('\n');
+      return '<div class="notice" role="note"><b>' + esc(lines[0]) + '</b>' + esc(lines.slice(1).join('\n').trim()) + '<time>' + esc(when(m.created_at)) + '</time></div>';
+    }
     if (m.role === 'system') return '<p class="sys">' + esc(sysText(m.sys || {})) + '<time>' + esc(when(m.created_at)) + '</time></p>';
     const me = m.sender_id === uid, cls = me ? 'me' : m.role;
     const who = me ? '' : '<span class="who">' + (m.role === 'admin' ? '<svg aria-hidden="true"><use href="#i-shield"/></svg>FRENZY-ADMIN'
@@ -1915,10 +1927,14 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     else if (d.status === 'refunded') ban = t.banRefunded;
     else if (d.status === 'cancelled') ban = t.banCancelled;
     $('cvBan').hidden = !ban; $('cvBan').textContent = ban;
+    const due = d.status === 'paid' ? (d.seller_late ? (d.role === 'buyer' ? t.dlLate : t.dlLateSeller) : d.hand_over_by ? fillT(t.dlHandOver, {time: when(d.hand_over_by)}) : '')
+      : d.status === 'delivered' && d.release_at ? fillT(t.dlRelease, {time: when(d.release_at)}) : '';
+    $('cvTime').hidden = !due; $('cvTime').textContent = due;
     const acts = [];
     if (d.role === 'seller' && d.status === 'paid') acts.push(['delivered', t.actDelivered, 'go'], ['cancel', t.actCancel, 'no']);
     if (d.role === 'buyer' && (d.status === 'paid' || d.status === 'delivered')) acts.push(['confirm', t.actConfirm, 'go']);
-    if (d.role === 'buyer' && d.status === 'paid' && !d.cancel_asked) acts.push(['askcancel', t.actAskCancel, 'no']);
+    if (d.role === 'buyer' && d.status === 'paid' && d.seller_late) acts.push(['cancelnow', t.actCancelNow, 'no']);
+    else if (d.role === 'buyer' && d.status === 'paid' && !d.cancel_asked) acts.push(['askcancel', t.actAskCancel, 'no']);
     if (d.status === 'paid' || d.status === 'delivered') acts.push(['dispute', t.actDispute, 'warn']);
     if (d.role === 'buyer' && d.status === 'completed' && !d.review) acts.push(['review', t.actReview, 'go']);
     $('cvActs').innerHTML = acts.map(([k, label, cls]) => '<button class="dbtn ' + cls + '" type="button" data-act="' + k + '">' + esc(label) + '</button>').join('');
@@ -1949,7 +1965,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       if (dealMsgs.length) lastMsg = dealMsgs[dealMsgs.length - 1].id;
       const old = dealData, base = DEALS.find(x => x.id === id) || {};
       dealData = Object.assign({}, base, r.purchase, {dispute: r.dispute, review: (old && old.review) || base.review, photo: base.photo || (old && old.photo)});
-      const changed = !old || old.status !== dealData.status || old.cancel_asked !== dealData.cancel_asked || dealAI !== !!r.ai;
+      const changed = !old || old.status !== dealData.status || old.cancel_asked !== dealData.cancel_asked || old.seller_late !== dealData.seller_late || dealAI !== !!r.ai;
       dealAI = !!r.ai; dealTyping = !!r.typing;
       $('cvAI').hidden = !dealAI;
       if (!dealAI && askAI) setAsk(false);
@@ -1982,6 +1998,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (k === 'confirm') ask({title: t.actConfirm, text: t.cfConfirm, yes: t.actConfirm}, () => dealAct('purchases/confirm', {id}, t.doneOk));
     if (k === 'cancel') ask({text: t.cfCancelSeller, yes: t.actCancel}, () => dealAct('purchases/cancel', {id}));
     if (k === 'askcancel') ask({text: t.cfAskCancel, yes: t.actAskCancel}, () => dealAct('purchases/cancel', {id}));
+    if (k === 'cancelnow') ask({text: t.cfCancelNow, yes: t.actCancelNow}, () => dealAct('purchases/cancel', {id}));
     if (k === 'dispute') ask({title: t.actDispute, text: t.cfDispute, yes: t.actDispute, input: t.reasonPh, need: 3}, v => dealAct('purchases/dispute', {id, reason: v}));
     if (k === 'review') ask({title: t.rvTitle, yes: t.sendL, input: t.rvPh, stars: true}, (v, n) => dealAct('reviews', {purchase_id: id, rating: n, body: v}, t.rvThanks));
   });

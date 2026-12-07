@@ -115,9 +115,15 @@ const moderate = async (admin, roles, b, approve) => {
 };
 
 /* ---------- purchases ---------- */
+/* the deal's clocks: the seller has 24 hours from the payment to hand the account over (then the buyer may cancel alone);
+   the buyer has 24 hours from the handover to check it and secure it (then the money goes to the seller by itself) */
+const DEAL_MS = 24 * 3600e3;
+const plusDay = d => (d ? new Date(new Date(d).getTime() + DEAL_MS).toISOString() : null);
 const pubPurchase = (p, me, extra = {}) => ({
   id: p.id, listing_id: p.listing_id, price: p.price, status: p.status, role: me === p.buyer_id ? 'buyer' : me === p.seller_id ? 'seller' : 'admin',
-  buyer_id: p.buyer_id, seller_id: p.seller_id, cancel_asked: p.cancel_asked, created_at: p.created_at, delivered_at: p.delivered_at, completed_at: p.completed_at, closed_at: p.closed_at, ...extra
+  buyer_id: p.buyer_id, seller_id: p.seller_id, cancel_asked: p.cancel_asked, created_at: p.created_at, delivered_at: p.delivered_at, completed_at: p.completed_at, closed_at: p.closed_at,
+  hand_over_by: p.status === 'paid' ? plusDay(p.created_at) : null, seller_late: p.status === 'paid' && Date.now() >= new Date(p.created_at).getTime() + DEAL_MS,
+  release_at: p.status === 'delivered' ? plusDay(p.delivered_at) : null, ...extra
 });
 const loadPurchase = async (x, id, lock) => x.one('SELECT * FROM purchases WHERE id = $1' + (lock ? ' FOR UPDATE' : ''), [String(id || '')]);
 const sysMsg = (x, pid, kind, params = {}) => x.query("INSERT INTO messages (purchase_id, role, sys) VALUES ($1, 'system', $2)", [pid, {kind, params}]);
@@ -196,6 +202,8 @@ const delivered = async (u, b) => {
     if (pur.status !== 'paid') fail(409, 'wrong_state', {status: pur.status});
     const r = await x.one("UPDATE purchases SET status = 'delivered', delivered_at = now() WHERE id = $1 RETURNING *", [pur.id]);
     await sysMsg(x, pur.id, 'delivered');
+    /* the important warning to the buyer (only the buyer and the admins see it) */
+    await x.query("INSERT INTO messages (purchase_id, role, sys) VALUES ($1, 'system', $2)", [pur.id, {kind: 'buyerNotice', params: {}, to: 'buyer'}]);
     after.push(await notify(x, pur.buyer_id, 'dealDelivered', {id: pur.id}));
     return r;
   });
@@ -203,32 +211,47 @@ const delivered = async (u, b) => {
   return {purchase: pubPurchase(out, u.id)};
 };
 
+/* the money goes to the seller: when the buyer confirms, or by itself 24 hours after the handover */
+const complete = async (x, pur, actor, kind, after) => {
+  const {txId, parts} = await settle(x, pur, 'release', actor);
+  const r = await x.one("UPDATE purchases SET status = 'completed', settle_tx = $2, completed_at = now(), closed_at = now() WHERE id = $1 RETURNING *", [pur.id, txId]);
+  await x.query("UPDATE listings SET status = 'sold', sold_at = now(), updated_at = now() WHERE id = $1", [pur.listing_id]);
+  const got = partsText(parts);
+  await sysMsg(x, pur.id, kind, {dc: got.dc ? got.dc.seller_amount : 0, alif: got.alif ? got.alif.seller_amount : 0});
+  after.push(await notify(x, pur.seller_id, 'dealPaid', {id: pur.id, total: parts.reduce((s, e) => s + e.seller_amount, 0)}));
+  return r;
+};
 const confirm = async (u, b) => {
   const after = [];
   const out = await db.get().tx(async x => {
     const pur = await loadPurchase(x, b.id, true);
     if (!pur || pur.buyer_id !== u.id) fail(404, 'not_found');
     if (pur.status !== 'paid' && pur.status !== 'delivered') fail(409, 'wrong_state', {status: pur.status});
-    const {txId, parts} = await settle(x, pur, 'release', u.id);
-    const r = await x.one("UPDATE purchases SET status = 'completed', settle_tx = $2, completed_at = now(), closed_at = now() WHERE id = $1 RETURNING *", [pur.id, txId]);
-    await x.query("UPDATE listings SET status = 'sold', sold_at = now(), updated_at = now() WHERE id = $1", [pur.listing_id]);
-    const got = partsText(parts);
-    await sysMsg(x, pur.id, 'completed', {dc: got.dc ? got.dc.seller_amount : 0, alif: got.alif ? got.alif.seller_amount : 0});
-    after.push(await notify(x, pur.seller_id, 'dealPaid', {id: pur.id, total: parts.reduce((s, e) => s + e.seller_amount, 0)}));
-    return r;
+    return complete(x, pur, u.id, 'completed', after);
   });
   await runAfter(after);
   auth.audit(u.id, 'purchase.complete', null, {id: out.id});
   return {purchase: pubPurchase(out, u.id)};
 };
 
-/* before the account is handed over: the seller can cancel; the buyer asks, and the seller agrees */
+/* before the account is handed over: the seller can cancel; the buyer asks, and the seller agrees.
+   When the seller has not handed it over within 24 hours of the payment, the buyer cancels alone. */
 const cancel = async (u, b) => {
   const after = [];
   const out = await db.get().tx(async x => {
     const pur = await loadPurchase(x, b.id, true);
     if (!pur || (pur.buyer_id !== u.id && pur.seller_id !== u.id)) fail(404, 'not_found');
     if (pur.status !== 'paid') fail(409, 'wrong_state', {status: pur.status});
+    const late = (await x.one("SELECT $1::timestamptz <= now() - interval '24 hours' AS late", [pur.created_at])).late;
+    if (pur.buyer_id === u.id && late) {
+      const {txId} = await settle(x, pur, 'refund', u.id);
+      const r = await x.one("UPDATE purchases SET status = 'cancelled', settle_tx = $2, closed_at = now() WHERE id = $1 RETURNING *", [pur.id, txId]);
+      await x.query("UPDATE listings SET status = 'active', updated_at = now() WHERE id = $1 AND status = 'reserved'", [pur.listing_id]);
+      await sysMsg(x, pur.id, 'cancelledLate', {price: pur.price});
+      after.push(await notify(x, pur.buyer_id, 'dealCancelled', {id: pur.id, price: pur.price}));
+      after.push(await notify(x, pur.seller_id, 'dealCancelledLate', {id: pur.id}));
+      return r;
+    }
     if (pur.buyer_id === u.id) {
       if (pur.cancel_asked) return pur;
       const r = await x.one('UPDATE purchases SET cancel_asked = true WHERE id = $1 RETURNING *', [pur.id]);
@@ -355,6 +378,46 @@ const pingChat = (pid, uid) => {
   db.get().query('SELECT tg_id, lang FROM users WHERE id = $1', [uid]).then(r => r.rows[0] && m.tellUser(r.rows[0], 'chatNew', {id: pid})).catch(() => {});
 };
 
+/* ---------- the deal clocks, every minute ----------
+   - 24 hours after the payment without a handover: the buyer and the seller are told, and the buyer may now cancel alone;
+   - 24 hours after the handover without a dispute or a confirmation: the money goes to the seller by itself */
+let timersBusy = false;
+const dealTimers = async () => {
+  if (timersBusy) return;
+  timersBusy = true;
+  try {
+    const late = (await db.get().query(`SELECT id FROM purchases p WHERE status = 'paid' AND created_at <= now() - interval '24 hours'
+      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.purchase_id = p.id AND m.role = 'system' AND m.sys->>'kind' = 'sellerLate') ORDER BY created_at LIMIT 50`)).rows;
+    for (const {id} of late) {
+      const after = [];
+      await db.get().tx(async x => {
+        const pur = await loadPurchase(x, id, true);
+        if (!pur || pur.status !== 'paid') return;
+        if (await x.one("SELECT 1 AS y FROM messages WHERE purchase_id = $1 AND role = 'system' AND sys->>'kind' = 'sellerLate'", [id])) return;
+        await sysMsg(x, id, 'sellerLate');
+        after.push(await notify(x, pur.buyer_id, 'dealSellerLate', {id}));
+        after.push(await notify(x, pur.seller_id, 'dealSellerLateSeller', {id}));
+      });
+      await runAfter(after);
+    }
+    const due = (await db.get().query("SELECT id FROM purchases WHERE status = 'delivered' AND delivered_at <= now() - interval '24 hours' ORDER BY delivered_at LIMIT 50")).rows;
+    for (const {id} of due) {
+      const after = [];
+      const done = await db.get().tx(async x => {
+        const pur = await loadPurchase(x, id, true);
+        if (!pur || pur.status !== 'delivered') return null;   /* confirmed or disputed meanwhile */
+        if (!(await x.one("SELECT delivered_at <= now() - interval '24 hours' AS due FROM purchases WHERE id = $1", [id])).due) return null;
+        const r = await complete(x, pur, 'system', 'autoCompleted', after);
+        after.push(await notify(x, pur.buyer_id, 'dealAutoDone', {id}));
+        return r;
+      });
+      await runAfter(after);
+      if (done) auth.audit(null, 'purchase.auto_complete', null, {id});
+    }
+  } catch (e) { console.error('deal clocks: ' + e.message); }
+  finally { timersBusy = false; }
+};
+
 /* ---------- support: one conversation per person, inside the site ----------
    The AI helper answers at once when it is switched on; it hands the question to the admins when a person is needed.
    The admins answer from the panel; while they do, the AI keeps quiet in that conversation. */
@@ -422,8 +485,8 @@ const siteFacts = (L, uid) => {
   return `How the site works (only these facts; do not invent others):
 - There are two wallets. «${s('w_dc')}» is topped up through a Dushanbe City card, «${s('w_alif')}» through an Alif card. Money is not moved between them.
 - Top up: «${nav[4] || ''}» → «${s('wallets')}» → «${s('topUp')}». Choose the bank, send the money to the card number shown there, and put the payment comment shown there (it is the person's ID, ${uid}) into the comment of the bank transfer. Then enter the amount, add a photo of the receipt and press «${s('depSend')}». The money appears after the admin of that wallet sees it arrived in the bank. One request: from 1 to 50 000 somoni.
-- Withdraw: «${nav[4] || ''}» → «${s('wallets')}» → «${s('withdraw')}». Choose the wallet, the bank of the card, the card number, the holder's name and the amount, then «${s('wdSend')}». The amount is set aside at once and the admin of that wallet sends it to the card; if that has not happened within 24 hours the person gets a notice. A request that is still waiting can be cancelled and the money comes back.
-- Buying: pick an account in the catalog on «${nav[0] || ''}», press «${s('buy')}» and choose which wallet or wallets pay (the parts must add up to the price). The site holds the money (escrow); the seller does not get it yet. In «${nav[1] || ''}» → «${s('segDeals')}» the seller hands over the account in the deal chat. The buyer checks it and presses «${s('actConfirm')}»; only then does the seller get paid. If something is wrong the buyer presses «${s('actDispute')}» instead: the money is frozen and two different admins decide. The buyer can also ask to cancel; if the seller agrees, the money goes back to the wallets it came from.
+- Withdraw: «${nav[4] || ''}» → «${s('wallets')}» → «${s('withdraw')}». Choose the wallet, the bank of the card, the card number, the holder's name and the amount, then «${s('wdSend')}». The amount is set aside at once and the admin of that wallet sends it to the card within 24 hours; if that has not happened within 24 hours the person gets a notice. A request that is still waiting can be cancelled and the money comes back.
+- Buying: pick an account in the catalog on «${nav[0] || ''}», press «${s('buy')}» and choose which wallet or wallets pay (the parts must add up to the price). The site holds the money (escrow); the seller does not get it yet. In «${nav[1] || ''}» → «${s('segDeals')}» the seller hands over the account in the deal chat, within 24 hours of the payment; if he does not, the buyer may cancel alone («${s('actCancelNow')}») and the money goes back. After the handover the buyer gets a notice in the chat and has 24 hours to check the account and change its email and recovery details. The buyer can press «${s('actConfirm')}» sooner, or «${s('actDispute')}» if something is wrong: the money is frozen and two different admins decide. If neither happens within 24 hours, the money goes to the seller by itself, and after that the site is not responsible if the account is taken back. Before 24 hours the buyer can also ask to cancel; if the seller agrees, the money goes back to the wallets it came from.
 - Selling: «${nav[2] || ''}» (the + button): photos (up to 10), the account's details and the price, then send it for checking. An admin checks it and publishes it. After a sale the seller hands over the account in the deal chat and presses «${s('actDelivered')}». When the buyer confirms, 90% of the price goes to the seller's wallet; the site keeps 10%.
 - Safety: never share passwords or codes; FRENZY-MARKET admins never ask for them. Pay only through the site, never straight to a seller. Hand over account details only in the deal chat.
 
@@ -566,13 +629,14 @@ const aiAnswer = async u => {
    It cannot act on the deal: for a problem it points to «open a dispute» or to support. */
 const ASKS_AI = /(^|\s)@(ai|аи|ии)(?![\p{L}\p{N}])/iu, ASKS_AI_ALL = /(^|\s)@(ai|аи|ии)(?![\p{L}\p{N}])/giu;
 const DEAL_NEXT = {
-  paid: 'The seller must now hand over the account in this chat and press «${actDelivered}». The buyer waits; if the seller does not answer, the buyer can ask to cancel («${actAskCancel}») or open a dispute.',
-  delivered: 'The buyer must now check the account and press «${actConfirm}», or «${actDispute}» if something is wrong.',
+  paid: 'The seller must hand over the account in this chat and press «${actDelivered}» within 24 hours of the payment. Before that the buyer can ask to cancel («${actAskCancel}»); after 24 hours without a handover the buyer can cancel alone («${actCancelNow}») and get the money back.',
+  delivered: 'The buyer has 24 hours from the handover to check the account and change its email and recovery details, then press «${actConfirm}», or «${actDispute}» if something is wrong. If neither happens within 24 hours, the money goes to the seller by itself.',
   completed: 'The deal is finished; the seller got 90% of the price. The buyer can leave a review.',
   disputed: 'A dispute is open: the money is frozen and two admins decide. Both sides should write their evidence in this chat.',
   cancelled: 'The deal was cancelled and the money went back to the buyer.',
   refunded: 'The money was returned to the buyer.'
 };
+const dushanbe = iso => new Intl.DateTimeFormat('ru', {timeZone: 'Asia/Dushanbe', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).format(new Date(iso));
 const aiDealSystem = (u, pur) => {
   const L = LANG_OF(u), s = k => i18n.t(L, 'site.' + k);
   const next = (DEAL_NEXT[pur.status] || '').replace(/\$\{(\w+)\}/g, (x, k) => s(k));
@@ -583,7 +647,7 @@ Be short and neutral: 1 to 4 sentences, plain text, no Markdown. Use the button 
 
 ${siteFacts(L, u.id)}
 
-This deal: ${pur.id}, account ${pur.listing_id}, price ${m.money(pur.price, L)}, status: ${DEAL_ST[pur.status] || pur.status}.
+This deal: ${pur.id}, account ${pur.listing_id}, price ${m.money(pur.price, L)}, status: ${DEAL_ST[pur.status] || pur.status}.${pur.status === 'paid' ? ' Hand-over deadline: ' + dushanbe(plusDay(pur.created_at)) + ' (Dushanbe time).' : pur.status === 'delivered' ? ' The money goes to the seller by itself at ' + dushanbe(plusDay(pur.delivered_at)) + ' (Dushanbe time).' : ''}
 ${next}
 Questions are marked [buyer] or [seller]: that is who asks.
 
@@ -766,7 +830,8 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
   userRoute('GET /api/purchases', {auth: true}, wrap(async c => {
     const rows = (await db.get().query(`SELECT p.*, l.level, l.diamonds, (SELECT f.key FROM listing_photos lp JOIN files f ON f.id = lp.file_id WHERE lp.listing_id = l.id ORDER BY lp.pos LIMIT 1) AS photo,
       ub.name AS buyer_name, us.name AS seller_name, (SELECT max(id) FROM messages WHERE purchase_id = p.id) AS last_msg, coalesce(cr.last_id, 0) AS read_id,
-      (SELECT count(*) FROM messages mm WHERE mm.purchase_id = p.id AND mm.id > coalesce(cr.last_id, 0) AND (mm.sender_id IS NULL OR mm.sender_id <> $1))::int AS unread,
+      (SELECT count(*) FROM messages mm WHERE mm.purchase_id = p.id AND mm.id > coalesce(cr.last_id, 0) AND (mm.sender_id IS NULL OR mm.sender_id <> $1)
+        AND coalesce(mm.sys->>'to', '') <> (CASE WHEN p.buyer_id = $1 THEN 'seller' ELSE 'buyer' END))::int AS unread,
       (SELECT row_to_json(r) FROM reviews r WHERE r.purchase_id = p.id) AS review
       FROM purchases p JOIN listings l ON l.id = p.listing_id JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id
       LEFT JOIN chat_reads cr ON cr.purchase_id = p.id AND cr.user_id = $1
@@ -779,9 +844,11 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     const p = db.get(), id = c.url.searchParams.get('id') || '';
     const pur = (await p.query('SELECT * FROM purchases WHERE id = $1', [id])).rows[0];
     if (!pur || !canRead(pur, c.user)) fail(404, 'not_found');
-    const items = await messagesOf(id, +c.url.searchParams.get('after') || 0);
-    if (items.length) await p.query('INSERT INTO chat_reads (purchase_id, user_id, last_id) VALUES ($1, $2, $3) ON CONFLICT (purchase_id, user_id) DO UPDATE SET last_id = greatest(chat_reads.last_id, $3)',
-      [id, c.user.id, items[items.length - 1].id]);
+    const all = await messagesOf(id, +c.url.searchParams.get('after') || 0);
+    const side = c.user.id === pur.buyer_id ? 'buyer' : c.user.id === pur.seller_id ? 'seller' : null;
+    const items = all.filter(m => !(m.sys && m.sys.to && side && m.sys.to !== side));
+    if (all.length) await p.query('INSERT INTO chat_reads (purchase_id, user_id, last_id) VALUES ($1, $2, $3) ON CONFLICT (purchase_id, user_id) DO UPDATE SET last_id = greatest(chat_reads.last_id, $3)',
+      [id, c.user.id, all[all.length - 1].id]);
     const dispute = (await p.query('SELECT id, status, reason, opened_by, resolution FROM disputes WHERE purchase_id = $1 ORDER BY created_at DESC LIMIT 1', [id])).rows[0] || null;
     return [200, {purchase: pubPurchase(pur, c.user.id), items, dispute, ai: await aiOn(), typing: dealBusy.has(id)}];
   }));
@@ -904,5 +971,8 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
       ORDER BY p.created_at DESC LIMIT 100`)).rows;
     return [200, {items: rows}];
   }));
-  return {};
+  return {start: () => {
+    setInterval(dealTimers, +process.env.DEAL_TIMER_MS || 6e4).unref();
+    setTimeout(dealTimers, Math.min(20e3, +process.env.DEAL_TIMER_MS || 20e3)).unref();
+  }};
 };

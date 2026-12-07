@@ -573,7 +573,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     return String(site('sy_' + x.kind)).replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m));
   };
   const msgHtml = (m, pur) => m.role === 'system'
-    ? '<p class="msys">' + esc(sysText(m.sys || {}, pur)) + ' · ' + esc(when(m.created_at)) + '</p>'
+    ? '<p class="msys">' + esc(m.sys && m.sys.kind === 'buyerNotice' ? tr('noticeToBuyer') : sysText(m.sys || {}, pur)) + ' · ' + esc(when(m.created_at)) + '</p>'
     : '<div class="msg ' + esc(m.role) + '"><b>' + esc(m.role === 'admin' ? 'FRENZY-ADMIN' : m.role === 'ai' ? '🤖 FRENZY-AI' : site(m.role)) + '</b>' + (m.photo ? '<img class="thumb" data-akey="' + esc(m.photo) + '" alt="">' : '') +
       (m.body ? '<div class="pre">' + esc(m.body) + '</div>' : '') + '<span class="muted" style="font-size:12px">' + esc(when(m.created_at)) + '</span></div>';
   const chatSheet = async d => {
