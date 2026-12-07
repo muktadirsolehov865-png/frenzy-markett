@@ -466,7 +466,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
         '<div class="card' + (focus === l.id ? ' hl' : '') + '" id="c-' + esc(l.id) + '"><div class="ch"><span class="id">' + esc(l.id) + '</span><span class="st ' + (LSTAT[l.status] || '') + '">' + esc(tr('ls_' + l.status)) + '</span><span class="amt">' + money(l.price) + '</span></div>' +
         '<div class="thumbs">' + l.photos.map(k => '<img class="thumb" data-akey="' + esc(k) + '" alt="">').join('') + '</div>' +
         '<dl class="kv"><dt>' + esc(site('seller')) + '</dt><dd>' + esc(l.seller.name || '') + ' · ' + esc(l.seller.id) + (l.seller.tg ? ' · @' + esc(l.seller.tg) : '') + '</dd>' +
-        [['lvl', l.level], ['gems', l.diamonds], ['sets', l.sets], ['evo', l.evo], ['emotes', l.emotes], ['prime', l.prime]].map(([k, v]) => '<dt>' + esc(site(k)) + '</dt><dd>' + esc(v) + '</dd>').join('') +
+        [['lvl', l.level], ['sets', l.sets], ['evo', l.evo], ['emotes', l.emotes], ['prime', l.prime]].map(([k, v]) => '<dt>' + esc(site(k)) + '</dt><dd>' + esc(v) + '</dd>').join('') +
         '<dt>' + esc(site('bind')) + '</dt><dd>' + esc(l.binds.join(', ')) + '</dd>' +
         (l.description ? '<dt>' + esc(site('desc')) + '</dt><dd class="pre">' + esc(l.description) + '</dd>' : '') +
         '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(l.created_at)) + '</dd>' +

@@ -65,15 +65,15 @@ ul{margin:0;padding:0;list-style:none}
 
 .btn{display:flex;align-items:center;justify-content:center;padding:0;border-radius:999px;transition:transform .12s,box-shadow .2s,filter .2s}
 .btn:active{transform:scale(.98)}
-.reg{padding-left:calc(var(--u) * 9);border:0;color:#000;background:radial-gradient(120% 140% at 100% 0%,rgba(240,255,190,.5),rgba(240,255,190,0) 60%),linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12) 22%,rgba(255,255,255,0) 58%),linear-gradient(90deg,#00f91f,#16fa28 24%,#3afb32 44%,#60fa38 63%,#7efa3a 82%,#a6fd5c);box-shadow:inset 0 calc(var(--u) * 2) 0 rgba(255,255,255,.5),0 0 calc(var(--u) * 32) rgba(40,255,40,.33),0 0 calc(var(--u) * 8) rgba(90,255,60,.5)}
-.reg:hover{filter:brightness(1.04) saturate(1.05);box-shadow:inset 0 calc(var(--u) * 2) 0 rgba(255,255,255,.5),0 0 calc(var(--u) * 44) rgba(40,255,40,.45),0 0 calc(var(--u) * 10) rgba(90,255,60,.6)}
-.reg svg{width:calc(var(--u) * 59);height:calc(var(--u) * 50);flex:none}
-.reg span{position:relative;top:calc(var(--u) * 1.5);margin-left:calc(var(--u) * 43);font-weight:700;font-size:calc(var(--u) * 43);line-height:1}
-.login{color:#fff;border:calc(var(--u) * 2.6) solid transparent;background:linear-gradient(#000,#000) padding-box,linear-gradient(90deg,#b6ff92,#78f23d 16%,#7df445 48%,#90fa4b 62%,#83f233) border-box}
-.login:hover{box-shadow:0 0 calc(var(--u) * 20) rgba(110,255,60,.3)}
-.login svg{width:calc(var(--u) * 45);height:calc(var(--u) * 46);flex:none}
-.login span{position:relative;top:calc(var(--u) * 1);margin-left:calc(var(--u) * 43);font-weight:600;font-size:calc(var(--u) * 37);line-height:1}
-.reg span,.login span,.lang-btn b,.or span,.safe span{text-box:trim-both cap alphabetic}
+.lk-main{padding-left:calc(var(--u) * 9);border:0;color:#000;background:radial-gradient(120% 140% at 100% 0%,rgba(240,255,190,.5),rgba(240,255,190,0) 60%),linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12) 22%,rgba(255,255,255,0) 58%),linear-gradient(90deg,#00f91f,#16fa28 24%,#3afb32 44%,#60fa38 63%,#7efa3a 82%,#a6fd5c);box-shadow:inset 0 calc(var(--u) * 2) 0 rgba(255,255,255,.5),0 0 calc(var(--u) * 32) rgba(40,255,40,.33),0 0 calc(var(--u) * 8) rgba(90,255,60,.5)}
+.lk-main:hover{filter:brightness(1.04) saturate(1.05);box-shadow:inset 0 calc(var(--u) * 2) 0 rgba(255,255,255,.5),0 0 calc(var(--u) * 44) rgba(40,255,40,.45),0 0 calc(var(--u) * 10) rgba(90,255,60,.6)}
+#regBtn svg{width:calc(var(--u) * 59);height:calc(var(--u) * 50);flex:none}
+.lk-main span{position:relative;top:calc(var(--u) * 1.5);margin-left:calc(var(--u) * 43);font-weight:700;font-size:calc(var(--u) * 43);line-height:1}
+.lk-alt{color:#fff;border:calc(var(--u) * 2.6) solid transparent;background:linear-gradient(#000,#000) padding-box,linear-gradient(90deg,#b6ff92,#78f23d 16%,#7df445 48%,#90fa4b 62%,#83f233) border-box}
+.lk-alt:hover{box-shadow:0 0 calc(var(--u) * 20) rgba(110,255,60,.3)}
+#loginBtn svg{width:calc(var(--u) * 45);height:calc(var(--u) * 46);flex:none}
+.lk-alt span{position:relative;top:calc(var(--u) * 1);margin-left:calc(var(--u) * 43);font-weight:600;font-size:calc(var(--u) * 37);line-height:1}
+.lk-main span,.lk-alt span,.lang-btn b,.or span,.safe span{text-box:trim-both cap alphabetic}
 .btn.busy>*{visibility:hidden}
 .btn.busy::after{content:"";position:absolute;width:calc(var(--u) * 46);height:calc(var(--u) * 46);border-radius:50%;border:calc(var(--u) * 5) solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -137,10 +137,8 @@ ul{margin:0;padding:0;list-style:none}
 .card{position:relative;height:calc(var(--u) * 416);border:calc(var(--u) * 2.4) solid #22f00f;border-radius:calc(var(--u) * 24);background:#000;box-shadow:0 0 calc(var(--u) * 16) rgba(34,240,15,.35)}
 .art{position:absolute;left:0;top:0;width:100%;height:calc(var(--u) * 237);border-radius:calc(var(--u) * 21.6) calc(var(--u) * 21.6) 0 0;overflow:hidden}
 .art>img{display:block;width:100%;height:100%;object-fit:cover}
-.lv,.num{position:absolute;left:calc(var(--u) * 278);font-weight:700;color:#fff;text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.75);white-space:nowrap}
+.lv{position:absolute;left:calc(var(--u) * 278);font-weight:700;color:#fff;text-shadow:0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0,0,0,.75);white-space:nowrap}
 .lv{top:calc(var(--u) * 66);font-size:calc(var(--u) * 36.6)}
-.num{top:calc(var(--u) * 110);font-size:calc(var(--u) * 33)}
-.art .gem{position:absolute;left:calc(var(--u) * 233);top:calc(var(--u) * 105);width:calc(var(--u) * 38);height:calc(var(--u) * 35)}
 .ttl{position:absolute;left:calc(var(--u) * 16);top:calc(var(--u) * 251);font-weight:700;font-size:calc(var(--u) * 29.5);white-space:nowrap}
 .feat{position:absolute;left:calc(var(--u) * 16);display:flex;align-items:center;font-size:calc(var(--u) * 25.3);color:#f5f5f5;white-space:nowrap}
 .feat svg{width:calc(var(--u) * 22);height:calc(var(--u) * 22);margin-right:calc(var(--u) * 14);flex:none}
@@ -235,7 +233,8 @@ select.inp option{background:#0b0b0b;color:#fff}
 .tgchip:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #fUser{transition:opacity .25s,visibility .25s,transform .25s}
 #login:not(.lmode) #fUser{opacity:0;visibility:hidden;transform:translateY(calc(var(--u) * 24))}
-#fPass,#forgotBtn,#regBtn,#loginBtn,#login .or{transition:top .28s ease}
+#fPass,#forgotBtn,#login .or{transition:top .28s ease}
+#regBtn,#loginBtn{transition:top .28s ease,height .28s ease,transform .12s,box-shadow .2s,filter .2s}
 @media (prefers-reduced-motion:reduce){#fUser,#fPass,#forgotBtn,#regBtn,#loginBtn,#login .or{transition:none}}
 button.tgopen{width:100%;border:0;cursor:pointer}
 .tgopen.busy{opacity:.65;pointer-events:none}
@@ -330,7 +329,7 @@ html.lock{overflow:hidden}
 /* sold: grey for one day, then the card is gone */
 .card{cursor:pointer}
 .card.sold{border-color:#5d5f5c;box-shadow:none}
-.card.sold .art>img,.card.sold .lv,.card.sold .num,.card.sold .gem,.card.sold .ttl,.card.sold .feat,.card.sold .price{filter:grayscale(1) brightness(.7)}
+.card.sold .art>img,.card.sold .lv,.card.sold .ttl,.card.sold .feat,.card.sold .price{filter:grayscale(1) brightness(.7)}
 .card.sold .buy{background:#3a3c39;color:#d0d0d0;box-shadow:none}
 .soldtag{position:absolute;left:calc(var(--u) * 14);top:calc(var(--u) * 14);padding:calc(var(--u) * 10) calc(var(--u) * 16);border:calc(var(--u) * 2) solid #a5a7a4;border-radius:99px;background:rgba(18,18,18,.88);color:#f2f2f2;font-weight:700;font-size:calc(var(--u) * 24)}
 /* support: one floating button, bottom-right, stays put while scrolling */
@@ -693,11 +692,11 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
         </button>
       </div>
       <button class="forgot p" id="forgotBtn" type="button" style="--x:447;--y:1027;--pw:440;--ph:36"><span data-i="forgot">Забыли пароль?</span></button>
-      <button class="btn reg p" id="regBtn" type="button" style="--x:53;--y:1085;--pw:834;--ph:114">
+      <button class="btn lk-main p" id="regBtn" type="button" style="--x:53;--y:1085;--pw:834;--ph:114">
         <svg viewBox="0 0 59 50" aria-hidden="true"><defs><mask id="cut"><rect width="59" height="50" fill="#fff"/><path d="M16.5 51c.6-8.8 7.6-15.6 19.5-17" fill="none" stroke="#000" stroke-width="3.6" stroke-linecap="round"/></mask></defs><g fill="currentColor"><circle cx="21.5" cy="11.8" r="11.5"/><path mask="url(#cut)" d="M0 45.5C0 35 9.6 28 22 28s22 7 22 17.5V47a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3z"/><path d="M49.4 11.5a2.6 2.6 0 0 1 2.6 2.6v4.3h4.3a2.6 2.6 0 0 1 0 5.2H52v4.3a2.6 2.6 0 0 1-5.2 0v-4.3h-4.3a2.6 2.6 0 0 1 0-5.2h4.3v-4.3a2.6 2.6 0 0 1 2.6-2.6z"/></g></svg>
         <span id="tReg">Регистрация</span>
       </button>
-      <button class="btn login p" id="loginBtn" type="submit" style="--x:54;--y:1222;--pw:832;--ph:102">
+      <button class="btn lk-alt p" id="loginBtn" type="submit" style="--x:54;--y:1222;--pw:832;--ph:102">
         <svg viewBox="0 0 45 46" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M27 3h8.5a6.5 6.5 0 0 1 6.5 6.5v27a6.5 6.5 0 0 1-6.5 6.5H27"/><path d="M3 23h25.5M19.5 13.5l9.5 9.5-9.5 9.5"/></svg>
         <span id="tLogin">Войти</span>
       </button>
@@ -966,8 +965,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <input id="sFile" type="file" accept="image/*" multiple hidden>
       <h3 class="sec"><span class="t" data-i="accData"></span></h3>
       <div class="fgrid">
-        <label class="fld"><span class="fl"><span data-i="lvl"></span><i class="req">*</i></span><input class="inp" id="sLvl" inputmode="numeric" maxlength="3" placeholder="75"></label>
-        <label class="fld"><span class="fl" data-i="gems"></span><input class="inp" id="sGems" inputmode="numeric" maxlength="7" placeholder="15000"></label>
+        <label class="fld full"><span class="fl"><span data-i="lvl"></span><i class="req">*</i></span><input class="inp" id="sLvl" inputmode="numeric" maxlength="3" placeholder="75"></label>
         <label class="fld"><span class="fl" data-i="sets"></span><input class="inp" id="sSets" inputmode="numeric" maxlength="4" placeholder="34"></label>
         <label class="fld"><span class="fl" data-i="evo"></span><input class="inp" id="sEvo" inputmode="numeric" maxlength="3" placeholder="6"></label>
         <label class="fld"><span class="fl" data-i="emotes"></span><input class="inp" id="sEmo" inputmode="numeric" maxlength="4" placeholder="41"></label>
@@ -1090,7 +1088,6 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     }
   }
   /* ---------- the catalog and deals come from the server; prices are whole dirams, shown in somoni ---------- */
-  const IMGS = {gem: 'data:image/png;base64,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'};
   let ACC = [], DEALS = [], MYL = [], SUP_UNREAD = 0;
   const photoUrl = k => '/api/photo?key=' + encodeURIComponent(k);
   const priceOf = a => som(a.price);
@@ -1104,9 +1101,11 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* two layouts of the sign-in form: "Регистрация" needs only a password, "Войти" adds the phone or @username */
+  /* two layouts of the sign-in form: "Регистрация" needs only a password, "Войти" adds the phone or @username.
+     The chosen one goes to the top place and turns green; the other moves down and is outlined */
   const LAYOUT = {reg: {fPass: 892, forgotBtn: 1027, regBtn: 1085, loginBtn: 1222, or: 1340},
-    login: {fPass: 942, forgotBtn: 1059, regBtn: 1100, loginBtn: 1230, or: 1344}};
+    login: {fPass: 942, forgotBtn: 1059, loginBtn: 1100, regBtn: 1230, or: 1344}};
+  const SLOT = {main: {x: 53, pw: 834, ph: 114}, alt: {x: 54, pw: 832, ph: 102}};
   let mode = 'reg';
   const ident = $('ident'), pass = $('password'), eye = $('eye'), menu = $('langMenu'), langBtn = $('langBtn'), toastEl = $('toast');
   const grid = $('grid'), chips = [...document.querySelectorAll('.chip')], tabs = [...document.querySelectorAll('.tab')];
@@ -1328,7 +1327,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       const f = [fillT(t.featSets, {n: a.sets}), fillT(t.featEvo, {n: a.evo})];
       return '<article class="card' + (off ? ' sold' : '') + '" data-i="' + i + '">' +
         '<div class="art"><img src="' + esc(a.photos[0] ? photoUrl(a.photos[0]) : '') + '" alt="" loading="lazy">' +
-        '<span class="lv t">Lv.' + esc(a.level) + '</span><img class="gem" src="' + esc(IMGS.gem) + '" alt=""><span class="num t">' + esc(a.diamonds) + '</span>' +
+        '<span class="lv t">Lv.' + esc(a.level) + '</span>' +
         (off ? '<span class="soldtag t">' + esc(sold ? t.sold : t.reserved) + '</span>' : '') + '</div>' +
         '<h3 class="ttl t">' + esc(t.acc) + '</h3>' +
         f.map((x, k) => '<p class="feat" style="top:calc(var(--u) * ' + (286 + k * 29) + ')"><svg aria-hidden="true"><use href="#i-check"/></svg><span class="t">' + esc(x) + '</span></p>').join('') +
@@ -1653,12 +1652,17 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     mode = m;
     $('login').classList.toggle('lmode', m === 'login');
     for (const [id, y] of Object.entries(LAYOUT[m])) (id === 'or' ? document.querySelector('#login .or') : $(id)).style.setProperty('--y', y);
+    for (const [b, look] of [[$('regBtn'), m === 'login' ? 'alt' : 'main'], [$('loginBtn'), m === 'login' ? 'main' : 'alt']]) {
+      b.classList.toggle('lk-main', look === 'main'); b.classList.toggle('lk-alt', look === 'alt');
+      b.style.setProperty('--x', SLOT[look].x); b.style.setProperty('--pw', SLOT[look].pw); b.style.setProperty('--ph', SLOT[look].ph);
+    }
     const t = T[lang];
     pass.placeholder = m === 'login' ? t.pass : t.passNew; pass.setAttribute('aria-label', pass.placeholder);
     if (focus) setTimeout(() => (m === 'login' && !ident.value ? ident : pass).focus(), 120);
   };
-  /* "Регистрация" works straight away with the password; "Войти" first shows the phone/@username field, then logs in */
-  $('regBtn').addEventListener('click', () => { if (mode !== 'reg') setMode('reg'); startTg('register'); });
+  /* the first press on the lower button only swaps the two (it moves up and turns green); a press on the upper green one does the job:
+     "Регистрация" starts the bot with the new password, "Войти" logs in with phone/@username and password */
+  $('regBtn').addEventListener('click', () => { if (mode !== 'reg') { setMode('reg', !pass.value); return; } startTg('register'); });
   $('auth').addEventListener('submit', e => {
     e.preventDefault();
     if (mode !== 'login') { setMode('login', true); return; }
@@ -2499,7 +2503,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   const openSell = viaHash => { if (!sell.idem) sell.idem = newIdem(); renderPhotos(); showOv(sv, 'sell', viaHash, $('svBack')); };
   const resetSell = () => {
     shots.splice(0).forEach(x => URL.revokeObjectURL(x.url));
-    ['sLvl', 'sGems', 'sSets', 'sEvo', 'sEmo', 'sPrime', 'sPrice', 'sDesc'].forEach(id => { $(id).value = ''; $(id).classList.remove('bad'); });
+    ['sLvl', 'sSets', 'sEvo', 'sEmo', 'sPrime', 'sPrice', 'sDesc'].forEach(id => { $(id).value = ''; $(id).classList.remove('bad'); });
     $('sBind').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false'));
     $('descCnt').textContent = '0/500'; sell.idem = newIdem(); renderPhotos();
   };
@@ -2516,7 +2520,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (shots.length) $('phGrid').classList.remove('bad');
     renderPhotos();
   });
-  ['sLvl', 'sGems', 'sSets', 'sEvo', 'sEmo', 'sPrime', 'sPrice'].forEach(id => {
+  ['sLvl', 'sSets', 'sEvo', 'sEmo', 'sPrime', 'sPrice'].forEach(id => {
     const i = $(id);
     i.addEventListener('input', () => { const v = i.value.replace(/\D/g, ''); if (v !== i.value) i.value = v; i.classList.remove('bad'); });
   });
@@ -2550,7 +2554,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       const keys = [];
       for (const x of shots) { if (!x.key) x.key = await upload(await shrink(x.file), 'listing'); keys.push(x.key); }
       const n = id => +$(id).value || 0;
-      r = await api('listings', {level: lv, diamonds: n('sGems'), sets: n('sSets'), evo: n('sEvo'), emotes: n('sEmo'), prime: n('sPrime'),
+      r = await api('listings', {level: lv, sets: n('sSets'), evo: n('sEvo'), emotes: n('sEmo'), prime: n('sPrime'),
         binds: [...$('sBind').querySelectorAll('[aria-pressed="true"]')].map(b => b.textContent.trim()), price, description: $('sDesc').value, photos: keys, idem: sell.idem});
     } catch (x) { r = {ok: false, error: x.message === 'not_image' ? 'not_image' : /fetch|network/i.test(x.message) ? 'net' : (x.message || 'server')}; }
     sell.busy = false; $('svSubmit').disabled = false;

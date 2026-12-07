@@ -31,7 +31,8 @@ backup.addTables([
 ], {listing_no: ['listings', 'substring(id from 3)::int'], purchase_no: ['purchases', 'substring(id from 3)::int'], dispute_no: ['disputes', 'substring(id from 3)::int']});
 
 const int = (v, lo, hi) => (Number.isSafeInteger(v) && v >= lo && v <= hi ? v : null);
-const tagsOf = l => [l.level >= 70 ? 'vip' : null, l.evo >= 3 || l.prime >= 6 ? 'rare' : null, l.diamonds >= 10000 ? 'top' : null].filter(Boolean);
+/* the catalog's filters: VIP (level 70+), rare (evolution 3+ or prime 6+), best (30+ bundles or 30+ emotes) */
+const tagsOf = l => [l.level >= 70 ? 'vip' : null, l.evo >= 3 || l.prime >= 6 ? 'rare' : null, l.sets >= 30 || l.emotes >= 30 ? 'top' : null].filter(Boolean);
 const photosOf = async ids => {
   if (!ids.length) return {};
   const rows = (await db.get().query('SELECT p.listing_id, f.key FROM listing_photos p JOIN files f ON f.id = p.file_id WHERE p.listing_id = ANY(string_to_array($1, \',\')) ORDER BY p.listing_id, p.pos', [ids.join(',')])).rows;
