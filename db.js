@@ -469,6 +469,32 @@ CREATE TRIGGER support_messages_ro BEFORE UPDATE OR DELETE ON support_messages F
 ALTER TABLE messages DROP CONSTRAINT messages_role_check;
 ALTER TABLE messages ADD CONSTRAINT messages_role_check CHECK (role IN ('buyer', 'seller', 'admin', 'system', 'ai'));
 CREATE INDEX messages_ai ON messages(created_at) WHERE role = 'ai';
+`,
+/* 5: a deal starts as a chat. "Buy" opens a chat with the seller and no money moves ('talk'); they agree, the seller may lower
+   the price for this buyer, then the buyer pays in the chat ('paid', paid_at): from then on it is the deal as before, and its
+   24-hour clocks count from the payment. A chat that was never paid closes when the account is sold or taken off ('closed').
+   Listings of admins other than the owner hide the seller's name from everyone but the owner (hide_seller). */
+`
+ALTER TABLE purchases DROP CONSTRAINT purchases_status_check;
+ALTER TABLE purchases ADD CONSTRAINT purchases_status_check CHECK (status IN ('talk', 'closed', 'paid', 'delivered', 'completed', 'cancelled', 'disputed', 'refunded'));
+ALTER TABLE purchases ALTER COLUMN status SET DEFAULT 'talk';
+ALTER TABLE purchases ALTER COLUMN reserve_tx DROP NOT NULL;
+ALTER TABLE purchases ADD COLUMN paid_at TIMESTAMPTZ;
+ALTER TABLE purchases ADD COLUMN pay_idem TEXT CHECK (length(pay_idem) BETWEEN 8 AND 80);
+UPDATE purchases SET paid_at = created_at;
+/* a copy made before this change has no paid_at: a paid deal from it was paid when it was made */
+CREATE FUNCTION purchases_paid_at() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.paid_at IS NULL AND NEW.status NOT IN ('talk', 'closed') THEN NEW.paid_at := NEW.created_at; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER purchases_paid_at BEFORE INSERT ON purchases FOR EACH ROW EXECUTE FUNCTION purchases_paid_at();
+ALTER TABLE purchases ADD CONSTRAINT purchases_paid_tx CHECK ((status IN ('talk', 'closed')) = (reserve_tx IS NULL));
+ALTER TABLE purchases ADD CONSTRAINT purchases_paid_time CHECK ((status IN ('talk', 'closed')) = (paid_at IS NULL));
+/* one open chat per buyer and account */
+CREATE UNIQUE INDEX purchases_one_talk ON purchases(listing_id, buyer_id) WHERE status = 'talk';
+ALTER TABLE listings ADD COLUMN hide_seller BOOLEAN NOT NULL DEFAULT false;
+UPDATE listings SET hide_seller = true WHERE seller_id IN (SELECT user_id FROM admin_roles);
 `
 ];
 

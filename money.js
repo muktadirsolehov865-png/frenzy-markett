@@ -71,6 +71,7 @@ const fill = (lang, params, forAdmin) => {
   for (const k of ['amount', 'credited', 'price', 'total']) if (typeof params[k] === 'number') out[k] = money(params[k], lang);
   if (params.provider) out.wallet = t(lang, (forAdmin ? 'admin.w_' : 'site.w_') + params.provider);
   if (params.bank) out.bank = BANK_CODES.includes(params.bank) ? t(lang, 'site.bk_' + params.bank) : params.bank;
+  if (params.userHidden) out.user = t(lang, 'admin.nameHidden');   /* an admin selling: only the owner sees who */
   return out;
 };
 /* the button opens the site, or a place in it (#support) */
@@ -96,14 +97,16 @@ const adminIds = async provider => {
   for (const r of (await db.get().query("SELECT DISTINCT u.tg_id FROM admin_roles a JOIN users u ON u.id = a.user_id WHERE a.role = ANY(string_to_array($1, ',')) AND NOT u.blocked", [roles.join(',')])).rows) ids.add(Number(r.tg_id));
   return [...ids];
 };
-/* admins are told in their own language, with a button to the panel */
-const tellAdmins = async (provider, kind, params, hash) => {
+/* admins are told in their own language, with a button to the panel; forOwner: what the owner alone is told instead */
+const tellAdmins = async (provider, kind, params, hash, forOwner) => {
   if (!tgm.enabled) return;
+  const own = String(process.env.ADMIN_ID || '').trim();
   for (const tgId of await adminIds(provider)) {
     const a = (await db.get().query('SELECT lang FROM users WHERE tg_id = $1', [tgId])).rows[0];
     const L = a ? a.lang : 'tg';
     const site = SITE_URL();
-    await tgm.say(tgId, t(L, 'notify.' + kind, fill(L, params, true)), site ? {inline_keyboard: [[{text: t(L, 'notify.openPanel'), url: site + '/admin' + (hash ? '#' + hash : '')}]]} : null);
+    const p = forOwner && String(tgId) === own ? forOwner : params;
+    await tgm.say(tgId, t(L, 'notify.' + kind, fill(L, p, true)), site ? {inline_keyboard: [[{text: t(L, 'notify.openPanel'), url: site + '/admin' + (hash ? '#' + hash : '')}]]} : null);
   }
 };
 const logAdmin = (x, admin, roles, action, type, id, details = {}) =>
@@ -199,7 +202,9 @@ const createDeposit = async (u, b) => {
 };
 
 /* the money in a wallet before a withdrawal, newest first, until it covers the amount: sales, top-ups, refunds */
-const sourcesOf = async w => {
+/* hc (the viewer's view of hidden sellers): an admin who sells with his name hidden keeps his sales to the owner;
+   another admin sees only that the money came from a sale */
+const sourcesOf = async (w, hc, viewerId) => {
   const p = db.get();
   const rows = (await p.query(`SELECT e.amount, t.kind, t.ref_id, t.created_at FROM ledger_entries e
       JOIN wallets wl ON wl.id = e.wallet_id JOIN ledger_tx t ON t.id = e.tx_id
@@ -209,9 +214,17 @@ const sourcesOf = async w => {
   for (const r of rows) { out.push({kind: r.kind, ref: r.ref_id, amount: r.amount, at: r.created_at}); sum += r.amount; if (sum >= w.amount) break; }
   const deals = out.filter(s => s.kind === 'escrow_release' || s.kind === 'escrow_refund').map(s => s.ref);
   if (deals.length) {
-    const info = new Map((await p.query(`SELECT pu.id, pu.listing_id, b.name AS buyer, s.name AS seller FROM purchases pu JOIN users b ON b.id = pu.buyer_id JOIN users s ON s.id = pu.seller_id
-      WHERE pu.id = ANY(string_to_array($1, ','))`, [deals.join(',')])).rows.map(r => [r.id, r]));
-    for (const s of out) { const i = info.get(s.ref); if (i) { s.listing_id = i.listing_id; s.other = s.kind === 'escrow_release' ? i.buyer : i.seller; } }
+    const info = new Map((await p.query(`SELECT pu.id, pu.listing_id, pu.seller_id, l.hide_seller, b.name AS buyer, s.name AS seller FROM purchases pu JOIN listings l ON l.id = pu.listing_id
+      JOIN users b ON b.id = pu.buyer_id JOIN users s ON s.id = pu.seller_id WHERE pu.id = ANY(string_to_array($1, ','))`, [deals.join(',')])).rows.map(r => [r.id, r]));
+    for (const s of out) {
+      const i = info.get(s.ref);
+      if (!i) continue;
+      const hide = !!hc && auth.hidesSeller(hc, i.seller_id, i.hide_seller, viewerId);
+      if (hide && s.kind === 'escrow_release') { s.ref = null; s.hidden = true; continue; }   /* his own sale: which one, only the owner sees */
+      s.listing_id = i.listing_id;
+      s.other = s.kind === 'escrow_release' ? i.buyer : hide ? null : i.seller;
+      if (hide) s.other_hidden = true;
+    }
   }
   return out;
 };
@@ -491,9 +504,16 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
     const saleDates = await saleDatesOf(rows.map(r => r.sale_id).filter(Boolean));
     /* the admin sees the full card number: they need it to send the money; and where the money came from,
        with the deal chats of the sales, so they can check the sale went well before paying */
+    const hc = await auth.hideCtx(c.admin);
+    const hiddenSales = new Set(rows.some(r => r.sale_id) ? (await db.get().query(`SELECT pu.id, pu.seller_id, l.hide_seller FROM purchases pu JOIN listings l ON l.id = pu.listing_id
+      WHERE pu.id = ANY(string_to_array($1, ','))`, [rows.map(r => r.sale_id).filter(Boolean).join(',')])).rows.filter(x => auth.hidesSeller(hc, x.seller_id, x.hide_seller, c.admin.id)).map(x => x.id) : []);
     const items = [];
-    for (const w of rows) items.push({...pubWithdrawal(w), card: w.card_number, user_id: w.user_id, user_name: w.user_name, user_tg: w.tg_username, decided_by: w.decided_name,
-      sale_date: saleDates[w.sale_id] || null, late: w.status === 'pending' && Date.now() - +new Date(w.created_at) > LATE_MS, sources: await sourcesOf(w)});
+    for (const w of rows) {
+      const x = {...pubWithdrawal(w), card: w.card_number, user_id: w.user_id, user_name: w.user_name, user_tg: w.tg_username, decided_by: w.decided_name,
+        sale_date: saleDates[w.sale_id] || null, late: w.status === 'pending' && Date.now() - +new Date(w.created_at) > LATE_MS, sources: await sourcesOf(w, hc, c.admin.id)};
+      if (hiddenSales.has(w.sale_id)) Object.assign(x, {sale_id: null, sale_date: null, sale_hidden: true});
+      items.push(x);
+    }
     return [200, {items}];
   }));
   adminRoute('POST /api/admin/withdrawals/paid', {role: 'any'}, wrap(async c => [200, await paidWithdrawal(c.admin, c.roles, c.body)]));
@@ -555,8 +575,13 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
     const id = String(c.url.searchParams.get('id') || '').toUpperCase();
     const u = (await db.get().query('SELECT id, name, tg_username, phone, lang, blocked, created_at FROM users WHERE id = $1', [id])).rows[0];
     if (!u) fail(404, 'not_found');
-    const ledger = (await db.get().query(`SELECT e.id, w.provider, e.amount, e.balance_after, t.kind, t.ref_id, t.created_at FROM ledger_entries e JOIN wallets w ON w.id = e.wallet_id
+    let ledger = (await db.get().query(`SELECT e.id, w.provider, e.amount, e.balance_after, t.kind, t.ref_id, t.created_at FROM ledger_entries e JOIN wallets w ON w.id = e.wallet_id
       JOIN ledger_tx t ON t.id = e.tx_id WHERE w.user_id = $1 ORDER BY e.id DESC LIMIT 100`, [u.id])).rows;
+    /* the sales of an admin who sells with his name hidden: which deals they were, only the owner sees */
+    const hc = await auth.hideCtx(c.admin);
+    const hidden = new Set((await db.get().query(`SELECT pu.id, pu.seller_id, l.hide_seller FROM purchases pu JOIN listings l ON l.id = pu.listing_id WHERE pu.seller_id = $1`, [u.id])).rows
+      .filter(x => auth.hidesSeller(hc, x.seller_id, x.hide_seller, c.admin.id)).map(x => x.id));
+    if (hidden.size) ledger = ledger.map(e => (e.kind === 'escrow_release' && hidden.has(e.ref_id) ? {...e, ref_id: null, hidden: true} : e));
     return [200, {user: {...u, phone: u.phone ? auth.showPhone(u.phone) : null}, wallets: await walletsOf(u.id), ledger}];
   }));
 

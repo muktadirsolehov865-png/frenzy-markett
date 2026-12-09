@@ -441,7 +441,8 @@ a.prow:hover,button.prow:hover,label.prow:hover{background:rgba(73,253,4,.05)}
 .dacc span{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(var(--u) * 10)}
 .dacc span b{font-size:calc(var(--u) * 28);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dacc small{color:#9a9c9a;font-size:calc(var(--u) * 22)}
-.dacc .pr{flex:none;color:#71f933;font-weight:700;font-size:calc(var(--u) * 38)}
+.dacc .pr{flex:none;color:#71f933;font-weight:700;font-size:calc(var(--u) * 38);text-align:right}
+.dacc .pr s{display:block;color:#8a8c8a;font-weight:500;font-size:calc(var(--u) * 24)}
 .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:calc(var(--u) * 20) 0 0;padding:0;list-style:none}
 .st{position:relative;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u) * 12);color:#7d827c;font-size:calc(var(--u) * 23);text-align:center}
 .st::before{content:"";position:absolute;top:calc(var(--u) * 21);right:50%;width:100%;height:calc(var(--u) * 3);background:#2c3a2a}
@@ -583,6 +584,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .provseg button:focus-visible,.payto:focus-visible,.copybtn:focus-visible,.cards button:focus-visible,.allbtn:focus-visible,.hcancel:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* account page: seller and description */
 .seller{display:flex;align-items:center;gap:calc(var(--u) * 16);margin-top:calc(var(--u) * 24);padding:calc(var(--u) * 20);border:calc(var(--u) * 2) solid #1f3a1c;border-radius:calc(var(--u) * 22);background:#050a05}
+.sav.hid svg{width:calc(var(--u) * 38);height:calc(var(--u) * 38)}
+.sinfo b.hid{color:#cfd2cf;font-style:italic}
 .sav{flex:none;display:grid;place-items:center;width:calc(var(--u) * 84);height:calc(var(--u) * 84);border:calc(var(--u) * 2.4) solid #49fd04;border-radius:50%;color:#49fd04;font-weight:700;font-size:calc(var(--u) * 38)}
 .sinfo{display:flex;flex-direction:column;gap:calc(var(--u) * 4);min-width:0}
 .sinfo small{color:#9ba29a;font-size:calc(var(--u) * 22)}
@@ -598,6 +601,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .home .dtime{margin:calc(var(--u) * 16) 0 0;color:#cfe8c8;font-size:calc(var(--u) * 23);line-height:1.4;text-align:center}
 .home .notice{align-self:stretch;margin:calc(var(--u) * 4) 0;padding:calc(var(--u) * 22) calc(var(--u) * 24);border:calc(var(--u) * 3) solid #f5a623;border-radius:calc(var(--u) * 24);background:#1d1505;color:#f2efe6;font-size:calc(var(--u) * 24);line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
 .home .notice b{display:block;margin-bottom:calc(var(--u) * 10);color:#ffb020;font-size:calc(var(--u) * 27)}
+.home .notice.ok{border-color:#49fd04;background:#0a1d05}
+.home .notice.ok b{color:#6dff3a}
 .home .notice time{display:block;margin-top:calc(var(--u) * 10);color:#9a9c9a;font-size:calc(var(--u) * 19);text-align:right}
 .home .wd24{display:flex;align-items:center;gap:calc(var(--u) * 14);margin:calc(var(--u) * 24) calc(var(--u) * 4) 0;padding:calc(var(--u) * 18) calc(var(--u) * 20);border:calc(var(--u) * 2) solid #2e7d1f;border-radius:calc(var(--u) * 20);background:#0b1f08;color:#d9f5cf;font-weight:700;font-size:calc(var(--u) * 25);line-height:1.35}
 .home .wd24 svg{flex:none;width:calc(var(--u) * 40);height:calc(var(--u) * 40);color:#49fd04}
@@ -1714,7 +1719,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       '<svg aria-hidden="true"><use href="#' + ICON[k] + '"/></svg>' +
       '</span><span><small>' + esc(label) + '</small><b>' + esc(v) + '</b></span></div>').join('');
     const sl = a.seller || {};
-    $('ovSeller').innerHTML = '<span class="sav">' + esc(((sl.name || '?').trim()[0] || '?').toUpperCase()) + '</span><span class="sinfo"><small>' + esc(t.seller) + '</small><b>' + esc(sl.name || '') + '</b><small>' +
+    $('ovSeller').innerHTML = (sl.hidden ? '<span class="sav hid"><svg aria-hidden="true"><use href="#i-lock"/></svg></span>' : '<span class="sav">' + esc(((sl.name || '?').trim()[0] || '?').toUpperCase()) + '</span>') +
+      '<span class="sinfo"><small>' + esc(t.seller) + '</small><b' + (sl.hidden ? ' class="hid"' : '') + '>' + esc(sl.hidden ? t.sellerHidden : sl.name || '') + '</b><small>' +
       esc((sl.reviews ? fillT(t.sellerRating, {r: sl.rating, n: sl.reviews}) : t.noReviewsYet) + ' · ' + fillT(t.sellerSales, {n: sl.sales || 0})) + '</small></span>';
     $('ovDesc').hidden = !a.description; $('ovDescT').textContent = a.description || '';
     $('ovGT').textContent = t.guaranteeT; $('ovGX').textContent = t.guaranteeX;
@@ -1746,15 +1752,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (history.state && history.state.ov) history.back();
     else if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   };
-  let afterBuy = null;
   const route = () => {
-    if (afterBuy) {
-      /* back at the page the buyer started from: the deal takes the place of the account page and the pay sheet */
-      const id = afterBuy; afterBuy = null;
-      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-      openDeal(id);
-      return;
-    }
     const h = location.hash.slice(1), home = document.body.dataset.view === 'home';
     const ai = home ? ACC.findIndex(a => a.id === h) : -1;
     if (ai >= 0) openAcc(ai, true);
@@ -1783,8 +1781,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   [$('ovBack'), $('cvBack'), $('svBack'), $('dvBack'), $('wvBack'), $('hvBack'), $('pvBack')].forEach(b => b.addEventListener('click', back));
 
   /* ---------- deals: the list, and the deal chat with its steps and buttons ---------- */
-  const DSTEP = {paid: 2, delivered: 3, completed: 5};
-  const CLOSED = ['completed', 'cancelled', 'refunded'];
+  const DSTEP = {talk: 1, paid: 2, delivered: 3, completed: 5};
+  const CLOSED = ['completed', 'cancelled', 'refunded', 'closed'];
+  const UNPAID = ['talk', 'closed'];   /* a chat before any payment: not a deal yet */
   const dealStatus = d => T[lang]['ds_' + d.status] || d.status;
   const dealErr = r => T[lang]['e_' + r.error] || T[lang].e_server;
   const dealRow = d => {
@@ -1822,9 +1821,14 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   let attachUrl = '', attachFile = null;
   const dropAttach = () => { if (attachUrl) URL.revokeObjectURL(attachUrl); attachUrl = ''; attachFile = null; $('cvPrev').hidden = true; $('cvPrevImg').removeAttribute('src'); };
   const resetComposer = () => { dropAttach(); $('cvText').value = ''; };
+  const setComposer = on => {
+    ['cvText', 'cvSend', 'cvClip', 'cvAI'].forEach(k => { $(k).disabled = !on; });
+    if (!on) { setAsk(false); $('cvText').placeholder = T[lang].chatClosedPh; }
+    else if (!askAI) $('cvText').placeholder = T[lang].msgPh;
+  };
   function stopDeal() { curDeal = null; dealData = null; dealMsgs = []; lastMsg = 0; clearTimeout(dealT); resetComposer(); }
   const openDeal = (id, viaHash) => {
-    if (curDeal !== id) { stopDeal(); curDeal = id; $('cvMsgs').innerHTML = ''; $('cvDeal').hidden = true; dealTyping = false; setAsk(false); $('cvAI').hidden = !dealAI; }
+    if (curDeal !== id) { stopDeal(); curDeal = id; $('cvMsgs').innerHTML = ''; $('cvDeal').hidden = true; dealTyping = false; setAsk(false); setComposer(true); $('cvAI').hidden = !dealAI; }
     showOv(cv, id, viaHash, $('cvBack'));
     pollDeal(true);
   };
@@ -1838,7 +1842,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('cvText').placeholder = askAI ? T[lang].aiAskPh : T[lang].msgPh;
   };
   const openSupport = viaHash => {
-    $('cvAI').hidden = true; setAsk(false);
+    $('cvAI').hidden = true; setAsk(false); setComposer(true);
     if (curDeal !== 'support') { stopDeal(); curDeal = 'support'; $('cvMsgs').innerHTML = ''; }
     $('cvDeal').hidden = true;
     $('cvTitle').textContent = T[lang].supportT; $('cvId').textContent = 'FRENZY-MARKET';
@@ -1883,14 +1887,15 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   }
   const sysText = x => {
     const t = T[lang], p = Object.assign({id: curDeal}, x.params);
-    for (const k of ['price', 'dc', 'alif']) if (typeof p[k] === 'number') p[k] = som(p[k]);
+    for (const k of ['price', 'dc', 'alif', 'was', 'list']) if (typeof p[k] === 'number') p[k] = som(p[k]);
     return fillT(t['sy_' + x.kind] || x.kind, p);
   };
   const msgHtml = m => {
     const t = T[lang];
-    if (m.role === 'system' && m.sys && m.sys.kind === 'buyerNotice') {
+    /* the notices with a title: the warning to the buyer at the handover, and the seller's "the buyer has paid" */
+    if (m.role === 'system' && m.sys && (m.sys.kind === 'buyerNotice' || m.sys.kind === 'sellerPaid')) {
       const lines = sysText(m.sys).split('\n');
-      return '<div class="notice" role="note"><b>' + esc(lines[0]) + '</b>' + esc(lines.slice(1).join('\n').trim()) + '<time>' + esc(when(m.created_at)) + '</time></div>';
+      return '<div class="notice' + (m.sys.kind === 'sellerPaid' ? ' ok' : '') + '" role="note"><b>' + esc(lines[0]) + '</b>' + esc(lines.slice(1).join('\n').trim()) + '<time>' + esc(when(m.created_at)) + '</time></div>';
     }
     if (m.role === 'system') return '<p class="sys">' + esc(sysText(m.sys || {})) + '<time>' + esc(when(m.created_at)) + '</time></p>';
     const me = m.sender_id === uid, cls = me ? 'me' : m.role;
@@ -1916,7 +1921,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('cvTitle').textContent = t.deal; $('cvId').textContent = d.id;
     $('cvDeal').hidden = false;
     if (d.photo) $('cvImg').src = photoUrl(d.photo); else $('cvImg').removeAttribute('src');
-    $('cvAcc').textContent = t.acc; $('cvAccId').textContent = d.listing_id; $('cvPrice').textContent = som(d.price);
+    $('cvAcc').textContent = t.acc; $('cvAccId').textContent = d.listing_id;
+    /* a price the seller lowered for this buyer: the listed one crossed out */
+    $('cvPrice').innerHTML = (d.list_price && d.price < d.list_price ? '<s>' + esc(som(d.list_price)) + '</s>' : '') + esc(som(d.price));
     const step = DSTEP[d.status] || 0;
     $('cvSteps').hidden = !step;
     if (step) $('cvSteps').innerHTML = t.steps.map((x, k) => {
@@ -1924,9 +1931,11 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       return '<li class="st' + (st ? ' ' + st : '') + '"' + (st === 'cur' ? ' aria-current="step"' : '') + '><i>' +
         (st === 'ok' ? '<svg aria-hidden="true"><use href="#i-tick"/></svg>' : n) + '</i><span class="t">' + esc(x) + '</span></li>';
     }).join('');
-    $('cvNow').textContent = step > 4 ? '✓ ' + t.done : step ? t.stepOf(step, t.stepNow[step - 1]) : dealStatus(d);
+    $('cvNow').textContent = d.status === 'talk' ? (d.role === 'seller' ? t.talkNowSeller : t.talkNowBuyer) : step > 4 ? '✓ ' + t.done : step ? t.stepOf(step, t.stepNow[step - 1]) : dealStatus(d);
     let ban = '';
-    if (d.status === 'disputed') ban = t.banDispute;
+    if (d.status === 'closed') ban = t.banClosed;
+    else if (d.status === 'talk' && d.role === 'buyer' && d.listing_status && d.listing_status !== 'active') ban = t.banTalkBusy;
+    else if (d.status === 'disputed') ban = t.banDispute;
     else if (d.status === 'paid' && d.cancel_asked) ban = d.role === 'seller' ? t.banCancelSeller : t.banCancelBuyer;
     else if (d.status === 'refunded') ban = t.banRefunded;
     else if (d.status === 'cancelled') ban = t.banCancelled;
@@ -1935,6 +1944,9 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       : d.status === 'delivered' && d.release_at ? fillT(t.dlRelease, {time: when(d.release_at)}) : '';
     $('cvTime').hidden = !due; $('cvTime').textContent = due;
     const acts = [];
+    /* before the payment: the buyer pays in the chat once they agree; the seller may lower the price for him */
+    if (d.role === 'buyer' && d.status === 'talk' && d.listing_status === 'active') acts.push(['pay', t.actPay + ' · ' + som(d.price), 'go']);
+    if (d.role === 'seller' && d.status === 'talk') acts.push(['offer', t.actOffer, 'no']);
     if (d.role === 'seller' && d.status === 'paid') acts.push(['delivered', t.actDelivered, 'go'], ['cancel', t.actCancel, 'no']);
     if (d.role === 'buyer' && (d.status === 'paid' || d.status === 'delivered')) acts.push(['confirm', t.actConfirm, 'go']);
     if (d.role === 'buyer' && d.status === 'paid' && d.seller_late) acts.push(['cancelnow', t.actCancelNow, 'no']);
@@ -1943,6 +1955,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (d.role === 'buyer' && d.status === 'completed' && !d.review) acts.push(['review', t.actReview, 'go']);
     $('cvActs').innerHTML = acts.map(([k, label, cls]) => '<button class="dbtn ' + cls + '" type="button" data-act="' + k + '">' + esc(label) + '</button>').join('');
     $('cvActs').hidden = !acts.length;
+    setComposer(d.status !== 'closed');
     const box = $('cvMsgs');
     box.innerHTML = (dealAI ? '<p class="sys">' + esc(t.aiDealHint) + '</p>' : '') + dealMsgs.map(msgHtml).join('');
     showTyping(dealTyping);
@@ -1969,7 +1982,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       if (dealMsgs.length) lastMsg = dealMsgs[dealMsgs.length - 1].id;
       const old = dealData, base = DEALS.find(x => x.id === id) || {};
       dealData = Object.assign({}, base, r.purchase, {dispute: r.dispute, review: (old && old.review) || base.review, photo: base.photo || (old && old.photo)});
-      const changed = !old || old.status !== dealData.status || old.cancel_asked !== dealData.cancel_asked || old.seller_late !== dealData.seller_late || dealAI !== !!r.ai;
+      const changed = !old || old.status !== dealData.status || old.cancel_asked !== dealData.cancel_asked || old.seller_late !== dealData.seller_late || dealAI !== !!r.ai
+        || old.price !== dealData.price || old.listing_status !== dealData.listing_status;
       dealAI = !!r.ai; dealTyping = !!r.typing;
       $('cvAI').hidden = !dealAI;
       if (!dealAI && askAI) setAsk(false);
@@ -1998,6 +2012,13 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     const b = e.target.closest('[data-act]');
     if (!b || !dealData) return;
     const t = T[lang], k = b.dataset.act, id = dealData.id;
+    if (k === 'pay') openPay(dealData);
+    if (k === 'offer') {
+      const max = dealData.list_price || dealData.price;
+      ask({title: t.actOffer, text: fillT(t.offerX, {p: som(max)}), yes: t.sendL, input: t.offerPh, num: true,
+        check: v => { const x = parseSom(v); return isNaN(x) || x < 100 || x > max ? fillT(t.offerBad, {p: som(max)}) : ''; }},
+      v => dealAct('purchases/offer', {id, price: parseSom(v)}, t.offerDone));
+    }
     if (k === 'delivered') ask({text: t.cfDelivered, yes: t.actDelivered}, () => dealAct('purchases/delivered', {id}));
     if (k === 'confirm') ask({title: t.actConfirm, text: t.cfConfirm, yes: t.actConfirm}, () => dealAct('purchases/confirm', {id}, t.doneOk));
     if (k === 'cancel') ask({text: t.cfCancelSeller, yes: t.actCancel}, () => dealAct('purchases/cancel', {id}));
@@ -2008,7 +2029,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   });
 
   /* ---------- a sheet that asks before an important step; it can take a reason or a star rating ---------- */
-  let askCb = null, askN = 5;
+  let askCb = null, askN = 5, askCheck = null;
   const renderStars = () => { $('askStars').innerHTML = [1, 2, 3, 4, 5].map(n => '<button type="button" data-n="' + n + '" aria-pressed="' + (n <= askN) + '" aria-label="' + n + '">★</button>').join(''); };
   const ask = (o, cb) => {
     const t = T[lang];
@@ -2017,18 +2038,21 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('askX').textContent = o.text || ''; $('askX').hidden = !o.text;
     const inp = $('askIn');
     inp.hidden = !o.input; inp.value = ''; inp.placeholder = o.input || ''; inp.dataset.need = o.need || 0; inp.classList.remove('bad');
+    inp.inputMode = o.num ? 'decimal' : 'text'; inp.rows = o.num ? 1 : 2; askCheck = o.check || null;
     $('askStars').hidden = !o.stars; renderStars();
     $('askYes').textContent = o.yes || t.yes; $('askNo').textContent = t.no;
     $('ask').hidden = false;
     setTimeout(() => (o.input ? inp : $('askYes')).focus(), 60);
   };
-  const closeAsk = () => { $('ask').hidden = true; askCb = null; };
+  const closeAsk = () => { $('ask').hidden = true; askCb = null; askCheck = null; };
   $('askNo').addEventListener('click', closeAsk);
   $('ask').addEventListener('click', e => { if (e.target === $('ask')) closeAsk(); });
   $('askStars').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { askN = +b.dataset.n; renderStars(); } });
   $('askYes').addEventListener('click', async () => {
     const inp = $('askIn'), v = inp.value.trim();
     if (!inp.hidden && v.length < (+inp.dataset.need || 0)) { inp.classList.add('bad'); toast(T[lang].e_need_reason, true); return; }
+    const bad = askCheck && askCheck(v);
+    if (bad) { inp.classList.add('bad'); toast(bad, true); return; }
     const cb = askCb, n = askN;
     closeAsk();
     if (cb) await cb(v, n);
@@ -2104,9 +2128,10 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   });
   function renderProfileLists() {
     const t = T[lang];
-    $('pDeals').textContent = DEALS.length;
-    $('pDealList').innerHTML = DEALS.slice(0, 5).map(dealRow).join('');
-    $('pDealEmpty').hidden = DEALS.length > 0;
+    const paid = DEALS.filter(d => !UNPAID.includes(d.status));   /* the profile counts deals, not chats before a payment */
+    $('pDeals').textContent = paid.length;
+    $('pDealList').innerHTML = paid.slice(0, 5).map(dealRow).join('');
+    $('pDealEmpty').hidden = paid.length > 0;
     $('pAds').textContent = MYL.length;
     $('pAdList').innerHTML = MYL.map(l => {
       const pub = ['active', 'reserved', 'sold'].includes(l.status);
@@ -2352,7 +2377,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (!r.ok) { b.disabled = false; return toast(moneyErr(r), true); }
     toast(T[lang].wdCancelled); renderHistory(); loadWallets();
   });
-  /* ---------- paying for an account: the buyer splits the price between the two wallets ---------- */
+  /* ---------- paying for an account, from its chat: the buyer splits the price between the two wallets ---------- */
   const pv = $('pv');
   const buyS = {a: null, idem: '', busy: false};
   const bals = () => { const g = p => ((W && W.wallets.find(x => x.provider === p)) || {}).balance || 0; return {dc: g('dc'), alif: g('alif')}; };
@@ -2381,8 +2406,12 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (auto) { const dc = Math.min(b.dc, a.price); setPart('dc', dc); setPart('alif', a.price - dc); }
     checkBuy();
   };
+  const openPay = d => {
+    if (!d || d.status !== 'talk' || d.role !== 'buyer') return;
+    openBuy({id: d.listing_id, price: d.price, photos: d.photo ? [d.photo] : [], status: 'active', deal: d.id});
+  };
   async function openBuy(a, viaHash) {
-    if (!a || a.status !== 'active' || a.mine) return;
+    if (!a || a.status !== 'active' || a.mine || !a.deal) return;
     if (buyS.a !== a) { buyS.a = a; buyS.idem = newIdem(); }
     showOv(pv, 'pay', viaHash, $('pvBack'));
     fillBuy(true);
@@ -2401,18 +2430,26 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     const a = buyS.a;
     buyS.busy = true; $('pvGo').disabled = true;
     let r;
-    /* the same key goes with a retry, so a lost answer never buys twice */
-    try { r = await api('purchases', {listing_id: a.id, split: {dc: partOf('dc'), alif: partOf('alif')}, idem: buyS.idem}); } catch (x) { r = {ok: false, error: 'net'}; }
+    /* the same key goes with a retry, so a lost answer never pays twice */
+    try { r = await api('purchases/pay', {id: a.deal, split: {dc: partOf('dc'), alif: partOf('alif')}, idem: buyS.idem}); } catch (x) { r = {ok: false, error: 'net'}; }
     buyS.busy = false; $('pvGo').disabled = false;
-    if (!r.ok) { if (r.error === 'not_available' || r.error === 'price_changed') loadListings(); toast(dealErr(r), true); return; }
+    if (!r.ok) {
+      /* the seller changed the price meanwhile: the sheet shows the new one and the buyer decides again */
+      if (r.error === 'price_changed' && r.price) { a.price = r.price; fillBuy(true); toast(fillT(T[lang].payPriceNew, {p: som(r.price)}), true); return; }
+      toast(dealErr(r), true);
+      if (r.error === 'not_available' || r.error === 'wrong_state') { loadListings(); toChat(a.deal); }
+      return;
+    }
     toast(T[lang].buyDone);
     buyS.a = null;
-    loadListings(); loadWallets();
-    await loadDeals();
-    const id = r.purchase.id, own = history.state && history.state.ov === 'pay' ? (history.state.n || 1) : 0;
-    if (own) { afterBuy = id; history.go(-own); }
-    else { hideOv(pv); history.replaceState({ov: id, n: 1}, '', '#' + id); openDeal(id, true); }
+    loadListings(); loadWallets(); loadDeals();
+    toChat(a.deal);
   });
+  /* back to the deal's chat, where the pay sheet came from */
+  const toChat = id => {
+    if (openPg === pv && history.state && history.state.ov === 'pay') { back(); return; }
+    hideOv(pv); history.replaceState(history.state && history.state.ov ? {ov: id, n: history.state.n || 1} : null, '', '#' + id); openDeal(id, true);
+  };
 
   /* ---------- reviews page ---------- */
   async function loadReviews() {
@@ -2423,7 +2460,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     $('rvAvg').textContent = r.count ? fillT(t.rvAvg, {r: r.average, n: r.count}) : '';
     $('rvList').innerHTML = r.items.length ? r.items.map(x => '<article class="rv"><div class="rvh"><b>' + esc(x.buyer_name) + '</b><span class="rvs" aria-label="' + x.rating + '/5">' +
       '★'.repeat(x.rating) + '<i>' + '★'.repeat(5 - x.rating) + '</i></span></div>' + (x.body ? '<p>' + esc(x.body) + '</p>' : '') +
-      '<small>' + esc(fillT(t.rvAbout, {seller: x.seller_name, id: x.listing_id}) + ' · ' + when(x.created_at)) + '</small></article>').join('')
+      '<small>' + esc(fillT(t.rvAbout, {seller: x.seller_hidden ? t.sellerHidden : x.seller_name, id: x.listing_id}) + ' · ' + when(x.created_at)) + '</small></article>').join('')
       : '<p class="hempty">' + esc(t.rvNone) + '</p>';
   }
 
@@ -2569,7 +2606,22 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   track.addEventListener('scroll', () => { if (cur >= 0 && track.clientWidth) { const k = Math.round(track.scrollLeft / track.clientWidth); if (k !== gi) setGi(k); } }, {passive: true});
   track.addEventListener('click', () => { if (cur >= 0) setFull(!gal.classList.contains('full')); });
   $('gClose').addEventListener('click', e => { e.stopPropagation(); setFull(false); });
-  $('ovBuy').addEventListener('click', () => { if (cur >= 0) openBuy(ACC[cur]); });
+  let chatBusy = false;
+  const startChat = async a => {
+    if (!a || a.status !== 'active' || a.mine || chatBusy) return;
+    chatBusy = true; $('ovBuy').disabled = true;
+    let r;
+    try { r = await api('purchases', {listing_id: a.id}); } catch (x) { r = {ok: false, error: 'net'}; }
+    chatBusy = false;
+    if (cur >= 0 && ACC[cur] === a) $('ovBuy').disabled = !(a.status === 'active' && !a.mine);
+    if (!r.ok) { if (r.error === 'not_available') loadListings(); toast(dealErr(r), true); return; }
+    loadDeals();
+    /* the chat takes the place of the account page (Back goes to the catalog, as after any deal) */
+    const id = r.purchase.id, st = history.state && history.state.ov ? {ov: id, n: history.state.n || 1} : null;
+    history.replaceState(st, '', '#' + id);
+    openDeal(id, true);
+  };
+  $('ovBuy').addEventListener('click', () => { if (cur >= 0) startChat(ACC[cur]); });
   $('heroBtn').addEventListener('click', toCatalog);
   $('fab').addEventListener('click', () => go('support'));
   $('notesList').addEventListener('click', e => { if (e.target.closest('[data-k="support"]')) { closeNotes(); openSupport(); } });

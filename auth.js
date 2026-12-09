@@ -112,6 +112,20 @@ const rolesOf = async u => {
   return ROLE_ORDER.filter(x => r.has(x));
 };
 
+/* admins other than the owner sell accounts with their name hidden: only the owner (and the seller himself) sees who sells.
+   A listing is hidden when it was marked so (made by an admin, or its seller became an admin: listings.hide_seller)
+   or when its seller is an admin now (the settings' admins too). Read on every request, like the roles */
+const hideCtx = async viewer => {
+  const env = [ADMIN_DC(), ADMIN_ALIF()].filter(x => /^-?\d{1,20}$/.test(x));
+  const rows = (await q().query("SELECT user_id AS id FROM admin_roles UNION SELECT id FROM users WHERE tg_id::text = ANY(string_to_array($1, ','))", [env.join(',')])).rows;
+  const own = OWNER(), owner = /^-?\d{1,20}$/.test(own) ? ((await q().query('SELECT id FROM users WHERE tg_id::text = $1', [own])).rows[0] || {}).id || null : null;
+  const admins = new Set(rows.map(r => r.id));
+  if (owner) admins.delete(owner);
+  return {admins, owner, sees: isOwner(viewer)};
+};
+/* is this seller's name hidden from this viewer? (flag: the listing's hide_seller) */
+const hidesSeller = (ctx, sellerId, flag, viewerId) => !ctx.sees && !!sellerId && viewerId !== sellerId && sellerId !== ctx.owner && (!!flag || ctx.admins.has(sellerId));
+
 const pub = u => ({id: u.id, name: u.name, tg: u.tg_username ? '@' + u.tg_username : null, phone: u.phone ? showPhone(u.phone) : null,
   created: u.created_at ? +new Date(u.created_at) : null, photo: true, lang: u.lang});
 
@@ -398,7 +412,7 @@ const adminVerify = async (b, ip) => {
 
 module.exports = {
   initPasswords, hashPassword, verifyPassword, useArgon2, argonOk: () => argonOk,
-  normPhone, showPhone, pub, rolesOf, isOwner, userById, userByTg, findLogin, createUser, setLang, setPassword,
+  normPhone, showPhone, pub, rolesOf, isOwner, hideCtx, hidesSeller, userById, userByTg, findLogin, createUser, setLang, setPassword,
   openSession, sessionUser, closeSession, tokenOf, audit, tooMany, sweep,
   startAuth, authStatus, useLink, onMessage, login, adminLogin, adminVerify, sha, rnd
 };

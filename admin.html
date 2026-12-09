@@ -314,7 +314,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       $('fuOut').innerHTML = '<div class="card"><div class="ch"><span class="id">' + esc(x.user.id) + '</span> ' + esc(x.user.name) + (x.user.blocked ? ' <span class="st rejected">' + esc(tr('blocked')) + '</span>' : '') + '</div>' +
         '<dl class="kv"><dt>Telegram</dt><dd>' + esc(x.user.tg_username ? '@' + x.user.tg_username : '—') + '</dd><dt>☎</dt><dd>' + esc(x.user.phone || '—') + '</dd>' +
         x.wallets.map(w => '<dt>' + esc(wallet(w.provider)) + '</dt><dd><b>' + money(w.balance) + '</b></dd>').join('') + '</dl>' +
-        '<h2>' + esc(tr('history')) + '</h2><table class="tbl"><tbody>' + x.ledger.map(e => '<tr><td>' + esc(when(e.created_at)) + '<br><span class="muted">' + esc(tr('k_' + e.kind)) + ' ' + esc(e.ref_id || '') + ' · ' + esc(wallet(e.provider)) + '</span></td><td class="r ' + (e.amount > 0 ? 'ok' : 'no') + '">' + (e.amount > 0 ? '+' : '−') + money(Math.abs(e.amount)) + '</td></tr>').join('') + '</tbody></table></div>';
+        '<h2>' + esc(tr('history')) + '</h2><table class="tbl"><tbody>' + x.ledger.map(e => '<tr><td>' + esc(when(e.created_at)) + '<br><span class="muted">' + esc(tr('k_' + e.kind)) + ' ' + (e.hidden ? esc(tr('hiddenSale')) : esc(e.ref_id || '')) + ' · ' + esc(wallet(e.provider)) + '</span></td><td class="r ' + (e.amount > 0 ? 'ok' : 'no') + '">' + (e.amount > 0 ? '+' : '−') + money(Math.abs(e.amount)) + '</td></tr>').join('') + '</tbody></table></div>';
     });
   };
 
@@ -401,8 +401,9 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     if (!w.sources) return '';
     const sale = w.sources.some(s => s.kind === 'escrow_release');
     return '<h2>' + esc(tr('wdSources')) + '</h2>' + (w.sources.length ? '<table class="tbl"><tbody>' + w.sources.map(s =>
-      '<tr><td>' + esc(tr('src_' + (SRC[s.kind] || 'other'))) + '<br><span class="muted">' + esc(s.ref || '') + (s.listing_id ? ' · ' + esc(s.listing_id) : '') + (s.other ? ' · ' + esc(s.other) : '') + ' · ' + esc(when(s.at)) + '</span></td>' +
-      '<td class="r">' + money(s.amount) + (s.kind === 'escrow_release' || s.kind === 'escrow_refund' ? '<br><button class="btn sec small" type="button" data-chatp="' + esc(s.ref) + '">' + esc(tr('openChat')) + '</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '') +
+      '<tr><td>' + esc(tr('src_' + (SRC[s.kind] || 'other'))) + '<br><span class="muted">' + (s.hidden ? esc(tr('hiddenSale')) : esc(s.ref || '') + (s.listing_id ? ' · ' + esc(s.listing_id) : '') +
+        (s.other ? ' · ' + esc(s.other) : s.other_hidden ? ' · ' + esc(tr('nameHidden')) : '')) + ' · ' + esc(when(s.at)) + '</span></td>' +
+      '<td class="r">' + money(s.amount) + ((s.kind === 'escrow_release' || s.kind === 'escrow_refund') && s.ref ? '<br><button class="btn sec small" type="button" data-chatp="' + esc(s.ref) + '">' + esc(tr('openChat')) + '</button>' : '') + '</td></tr>').join('') + '</tbody></table>' : '') +
       (sale ? '<p class="muted">' + esc(tr('checkChatHint')) + '</p>' : '<p class="warn">' + esc(tr('noSaleNote')) + '</p>');
   };
   const renderWithdrawals = async () => {
@@ -418,7 +419,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
         (w.card_bank ? '<dt>' + esc(tr('cardBank')) + '</dt><dd><b>' + esc(bankName(w.card_bank)) + '</b></dd>' : '') +
         '<dt>' + esc(tr('card')) + '</dt><dd class="mono"><b>' + esc(w.card.replace(/(\d{4})(?=\d)/g, '$1 ')) + '</b> <button class="btn sec small" type="button" data-copy="' + esc(w.card) + '">' + esc(tr('copy')) + '</button></dd>' +
         '<dt>' + esc(tr('holder')) + '</dt><dd>' + esc(w.card_holder) + '</dd>' +
-        (w.sale_id ? '<dt>' + esc(tr('sale')) + '</dt><dd>' + esc(w.sale_id) + (w.sale_date ? ' · ' + esc(when(w.sale_date)) : '') + '</dd>' : '') +
+        (w.sale_id ? '<dt>' + esc(tr('sale')) + '</dt><dd>' + esc(w.sale_id) + (w.sale_date ? ' · ' + esc(when(w.sale_date)) : '') + '</dd>' : w.sale_hidden ? '<dt>' + esc(tr('sale')) + '</dt><dd>' + esc(tr('hiddenSale')) + '</dd>' : '') +
         '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(w.created_at)) + (w.status === 'pending' ? ' · ' + esc(tr('waitingH', {h: hours})) : '') + '</dd>' +
         (w.paid_ref ? '<dt>' + esc(tr('paidRef')) + '</dt><dd>' + esc(w.paid_ref) + '</dd>' : '') +
         (w.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(w.reject_reason) + '</dd>' : '') +
@@ -455,6 +456,10 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
 
   /* ---------- listings: an admin checks each one before it shows in the catalog ---------- */
   const LSTAT = {moderation: 'pending', active: 'approved', reserved: 'pending', sold: 'paid', rejected: 'rejected', removed: 'rejected'};
+  /* an admin (not the owner) who sells: the other admins see no name; the owner sees it, marked as hidden from the others */
+  const sellerHtml = sl => (sl.hidden && !sl.name ? '<i>' + esc(tr('nameHidden')) + '</i>'
+    : esc(sl.name || '') + ' · ' + esc(sl.id || '') + (sl.tg ? ' · @' + esc(sl.tg) : '') + (sl.hidden ? ' <span class="muted">' + esc(tr('hiddenForOthers')) + '</span>' : ''));
+  const isOwnerMe = () => !!(me && me.roles && me.roles.includes('owner'));
   const renderListings = async () => {
     const g0 = gen;
     const r = await api('listings?status=' + filter.listings);
@@ -465,13 +470,14 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       (r.items.length ? r.items.map(l =>
         '<div class="card' + (focus === l.id ? ' hl' : '') + '" id="c-' + esc(l.id) + '"><div class="ch"><span class="id">' + esc(l.id) + '</span><span class="st ' + (LSTAT[l.status] || '') + '">' + esc(tr('ls_' + l.status)) + '</span><span class="amt">' + money(l.price) + '</span></div>' +
         '<div class="thumbs">' + l.photos.map(k => '<img class="thumb" data-akey="' + esc(k) + '" alt="">').join('') + '</div>' +
-        '<dl class="kv"><dt>' + esc(site('seller')) + '</dt><dd>' + esc(l.seller.name || '') + ' · ' + esc(l.seller.id) + (l.seller.tg ? ' · @' + esc(l.seller.tg) : '') + '</dd>' +
+        '<dl class="kv"><dt>' + esc(site('seller')) + '</dt><dd>' + sellerHtml(l.seller) + '</dd>' +
         [['lvl', l.level], ['sets', l.sets], ['evo', l.evo], ['emotes', l.emotes], ['prime', l.prime]].map(([k, v]) => '<dt>' + esc(site(k)) + '</dt><dd>' + esc(v) + '</dd>').join('') +
         '<dt>' + esc(site('bind')) + '</dt><dd>' + esc(l.binds.join(', ')) + '</dd>' +
         (l.description ? '<dt>' + esc(site('desc')) + '</dt><dd class="pre">' + esc(l.description) + '</dd>' : '') +
         '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(l.created_at)) + '</dd>' +
         (l.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(l.reject_reason) + '</dd>' : '') + '</dl>' +
-        (l.status === 'moderation' ? '<div class="acts"><button class="btn" type="button" data-pub="' + esc(l.id) + '">' + esc(tr('publish')) + '</button><button class="btn bad" type="button" data-no="' + esc(l.id) + '">' + esc(tr('reject')) + '</button></div>'
+        (l.own && !isOwnerMe() && (l.status === 'moderation' || l.status === 'active') ? '<p class="muted" style="margin:8px 0 0">' + esc(tr('ownListingNote')) + '</p>'
+          : l.status === 'moderation' ? '<div class="acts"><button class="btn" type="button" data-pub="' + esc(l.id) + '">' + esc(tr('publish')) + '</button><button class="btn bad" type="button" data-no="' + esc(l.id) + '">' + esc(tr('reject')) + '</button></div>'
           : l.status === 'active' ? '<div class="acts"><button class="btn bad small" type="button" data-down="' + esc(l.id) + '">' + esc(tr('takeDown')) + '</button></div>' : '') +
         '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
     onSeg(v => { filter.listings = v; renderListings(); });
@@ -505,7 +511,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   const preview = (d, res) => {
     const lines = d.parts.map(e => wallet(e.provider) + ' ' + money(res === 'release' ? e.seller_amount : e.amount)).join(', ');
     const fee = d.parts.reduce((n, e) => n + e.fee, 0);
-    return '<p><b>' + esc(res === 'release' ? tr('previewRelease', {seller: d.seller_name + ' (' + d.seller_id + ')', lines, fee: money(fee)}) : tr('previewRefund', {buyer: d.buyer_name + ' (' + d.buyer_id + ')', lines})) + '</b></p>';
+    const seller = d.seller_hidden ? tr('nameHidden') : d.seller_name + ' (' + d.seller_id + ')';
+    return '<p><b>' + esc(res === 'release' ? tr('previewRelease', {seller, lines, fee: money(fee)}) : tr('previewRefund', {buyer: d.buyer_name + ' (' + d.buyer_id + ')', lines})) + '</b></p>';
   };
   const renderDisputes = async () => {
     const g0 = gen;
@@ -516,17 +523,18 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       '<div class="card' + (focus === d.id ? ' hl' : '') + '" id="c-' + esc(d.id) + '"><div class="ch"><span class="id">' + esc(d.id) + '</span><span class="st ' + (DSTAT[d.status] || '') + '">' + esc(tr('ds_' + d.status)) + '</span><span class="amt">' + money(d.price) + '</span></div>' +
       '<dl class="kv"><dt>' + esc(tr('deal')) + '</dt><dd>' + esc(d.purchase_id) + ' · ' + esc(d.listing_id) + '</dd>' +
       '<dt>' + esc(site('buyer')) + '</dt><dd>' + esc(d.buyer_name) + ' · ' + esc(d.buyer_id) + '</dd>' +
-      '<dt>' + esc(site('seller')) + '</dt><dd>' + esc(d.seller_name) + ' · ' + esc(d.seller_id) + '</dd>' +
-      '<dt>' + esc(tr('openedBy')) + '</dt><dd>' + esc(d.opened_name) + ' · ' + esc(when(d.created_at)) + '</dd>' +
+      '<dt>' + esc(site('seller')) + '</dt><dd>' + (d.seller_hidden ? '<i>' + esc(tr('nameHidden')) + '</i>' : esc(d.seller_name) + ' · ' + esc(d.seller_id)) + '</dd>' +
+      '<dt>' + esc(tr('openedBy')) + '</dt><dd>' + (d.opened_name ? esc(d.opened_name) : '<i>' + esc(site('seller')) + '</i>') + ' · ' + esc(when(d.created_at)) + '</dd>' +
       '<dt>' + esc(tr('disputeReason')) + '</dt><dd class="pre">' + esc(d.reason) + '</dd></dl>' +
       '<h2>' + esc(tr('moneyParts')) + '</h2>' + partsHtml(d) +
       (d.status === 'proposed' ? '<div class="warn"><b>' + esc(tr('proposalBy', {admin: d.proposed_name})) + ':</b> ' + esc(tr('res_' + d.proposal)) + '<div class="pre">' + esc(d.proposal_note || '') + '</div></div>' : '') +
       (d.status === 'resolved' ? '<dl class="kv" style="margin-top:10px"><dt>' + esc(tr('resolvedAs')) + '</dt><dd><b>' + esc(tr('res_' + d.resolution)) + '</b></dd>' +
         '<dt>' + esc(tr('proposedBy')) + '</dt><dd>' + esc(d.proposed_name || '') + '</dd><dt>' + esc(tr('approvedBy')) + '</dt><dd>' + esc(d.approved_name || '') + (d.resolved_at ? ' · ' + esc(when(d.resolved_at)) : '') + '</dd></dl>' : '') +
       '<div class="acts"><button class="btn sec" type="button" data-chat="' + esc(d.id) + '">' + esc(tr('openChat')) + '</button>' +
-        (d.status === 'open' ? '<button class="btn" type="button" data-prop="release" data-id="' + esc(d.id) + '">' + esc(tr('proposeRelease')) + '</button><button class="btn" type="button" data-prop="refund" data-id="' + esc(d.id) + '">' + esc(tr('proposeRefund')) + '</button>' : '') +
-        (d.status === 'proposed' && !d.mine ? '<button class="btn" type="button" data-agree="' + esc(d.id) + '">' + esc(tr('agree')) + '</button><button class="btn bad" type="button" data-disagree="' + esc(d.id) + '">' + esc(tr('disagree')) + '</button>' : '') + '</div>' +
+        (d.own ? '' : d.status === 'open' ? '<button class="btn" type="button" data-prop="release" data-id="' + esc(d.id) + '">' + esc(tr('proposeRelease')) + '</button><button class="btn" type="button" data-prop="refund" data-id="' + esc(d.id) + '">' + esc(tr('proposeRefund')) + '</button>' : '') +
+        (d.status === 'proposed' && !d.mine && !d.own ? '<button class="btn" type="button" data-agree="' + esc(d.id) + '">' + esc(tr('agree')) + '</button><button class="btn bad" type="button" data-disagree="' + esc(d.id) + '">' + esc(tr('disagree')) + '</button>' : '') + '</div>' +
       (d.status === 'proposed' && d.mine ? '<p class="muted" style="margin:8px 0 0">' + esc(tr('yourProposal')) + '</p>' : '') +
+      (d.own && d.status !== 'resolved' ? '<p class="muted" style="margin:8px 0 0">' + esc(tr('ownDealNote')) + '</p>' : '') +
       '</div>').join('') : '<p class="empty">' + esc(tr('empty')) + '</p>'));
     onSeg(v => { filter.disputes = v; renderDisputes(); });
     const byId = id => r.items.find(x => x.id === id);
@@ -569,11 +577,12 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
   /* the deal chat as both sides see it; each opening is written to the audit log, so it loads on request, not on a timer */
   const sysText = (x, pur) => {
     const p = Object.assign({id: pur.id}, x.params || {});
-    for (const k of ['price', 'dc', 'alif', 'total']) if (typeof p[k] === 'number') p[k] = money(p[k]);
+    for (const k of ['price', 'dc', 'alif', 'total', 'was', 'list']) if (typeof p[k] === 'number') p[k] = money(p[k]);
     return String(site('sy_' + x.kind)).replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m));
   };
   const msgHtml = (m, pur) => m.role === 'system'
-    ? '<p class="msys">' + esc(m.sys && m.sys.kind === 'buyerNotice' ? tr('noticeToBuyer') : sysText(m.sys || {}, pur)) + ' · ' + esc(when(m.created_at)) + '</p>'
+    ? '<p class="msys">' + esc(m.sys && m.sys.kind === 'buyerNotice' ? tr('noticeToBuyer') : sysText(m.sys || {}, pur).replace(/\n/g, ' · ')) +
+      (m.sys && m.sys.to && m.sys.kind !== 'buyerNotice' ? ' (' + esc(tr(m.sys.to === 'seller' ? 'onlySeller' : 'onlyBuyer')) + ')' : '') + ' · ' + esc(when(m.created_at)) + '</p>'
     : '<div class="msg ' + esc(m.role) + '"><b>' + esc(m.role === 'admin' ? 'FRENZY-ADMIN' : m.role === 'ai' ? '🤖 FRENZY-AI' : site(m.role)) + '</b>' + (m.photo ? '<img class="thumb" data-akey="' + esc(m.photo) + '" alt="">' : '') +
       (m.body ? '<div class="pre">' + esc(m.body) + '</div>' : '') + '<span class="muted" style="font-size:12px">' + esc(when(m.created_at)) + '</span></div>';
   const chatSheet = async d => {

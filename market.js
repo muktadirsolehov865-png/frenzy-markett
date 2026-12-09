@@ -1,15 +1,18 @@
 'use strict';
-/* The market: listings (checked by an admin before they show), purchases paid from one or both wallets and held in escrow,
-   the deal chat, cancelling, disputes that need two different admins, and reviews.
+/* The market: listings (checked by an admin before they show), deals that start as a chat with the seller, paid in that chat
+   from one or both wallets and held in escrow, cancelling, disputes that need two different admins, and reviews.
+   A deal: "Buy" opens a chat with the seller and no money moves ('talk'); they agree (the seller may lower the price for this
+   buyer); the buyer pays in the chat ('paid'), the seller is told in the chat that the money is held, and hands the account over.
    Money rules for a deal:
    - the buyer chooses how much comes from Dushanbe City and how much from Alif; the parts must add up to the price,
      which the server reads itself (the page cannot change a price or a fee)
-   - the money is held (reserved) at once; the same money cannot be spent twice
+   - the money is held (reserved) when the buyer pays; the same money cannot be spent twice
    - when the buyer confirms, each part goes to the seller's wallet of the same kind, less 10 %;
      the fee is taken from the seller's part, never added for the buyer, rounded down to a whole diram
    - in a dispute the money is frozen; only two different admins together can release or refund it
    - a refund goes back to the very wallets it came from
    Support: each person has one conversation with the admins, inside the site; the admins answer from the panel. */
+const crypto = require('crypto');
 const db = require('./db.js');
 const auth = require('./auth.js');
 const backup = require('./backup.js');
@@ -54,9 +57,15 @@ const pubListing = (l, photos, sellers, me) => ({
   created_at: l.created_at, sold_at: l.sold_at, mine: !!(me && me.id === l.seller_id),
   ...(me && me.id === l.seller_id ? {reject_reason: l.reject_reason} : {})
 });
-const withExtras = async (rows, me) => {
-  const [photos, sellers] = await Promise.all([photosOf(rows.map(r => r.id)), ratingsOf(rows.map(r => r.seller_id))]);
-  return rows.map(r => pubListing(r, photos, sellers, me));
+/* a hidden seller (an admin who is not the owner): no name and no id, only how he does as a seller */
+const hiddenSeller = s => ({hidden: true, rating: (s && s.rating) || 0, reviews: (s && s.reviews) || 0, sales: (s && s.sales) || 0});
+const withExtras = async (rows, me, ctx) => {
+  const [photos, sellers, hc] = await Promise.all([photosOf(rows.map(r => r.id)), ratingsOf(rows.map(r => r.seller_id)), ctx || auth.hideCtx(me)]);
+  return rows.map(r => {
+    const x = pubListing(r, photos, sellers, me);
+    if (auth.hidesSeller(hc, r.seller_id, r.hide_seller, me && me.id)) x.seller = hiddenSeller(x.seller);
+    return x;
+  });
 };
 
 /* ---------- listings ---------- */
@@ -78,11 +87,12 @@ const createListing = async (u, b) => {
   if (files.length !== keys.length) fail(400, 'bad_photo');
   const open = (await p.query("SELECT count(*)::int AS n FROM listings WHERE seller_id = $1 AND status = 'moderation'", [u.id])).rows[0].n;
   if (open >= 10) fail(429, 'too_many_pending');
+  const hc = await auth.hideCtx(null), hide = auth.hidesSeller(hc, u.id, false, null);
   let l;
   try {
     l = await p.tx(async x => {
-      const r = await x.one('INSERT INTO listings (seller_id, level, diamonds, sets, evo, emotes, prime, binds, description, price, idem_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *',
-        [u.id, level, diamonds, sets, evo, emotes, prime, binds.join(','), cleanText(b.description, 1000), price, b.idem]);
+      const r = await x.one('INSERT INTO listings (seller_id, level, diamonds, sets, evo, emotes, prime, binds, description, price, idem_key, hide_seller) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *',
+        [u.id, level, diamonds, sets, evo, emotes, prime, binds.join(','), cleanText(b.description, 1000), price, b.idem, hide]);
       for (let i = 0; i < keys.length; i++) await x.query('INSERT INTO listing_photos (listing_id, pos, file_id) VALUES ($1, $2, $3)', [r.id, i, files.find(f => f.key === keys[i]).id]);
       return r;
     });
@@ -92,7 +102,9 @@ const createListing = async (u, b) => {
     return {listing: (await withExtras([l], u))[0], repeated: true};
   }
   auth.audit(u.id, 'listing.create', null, {id: l.id, price});
-  tellAdmins(null, 'adminListing', {id: l.id, price, user: u.name + ' (' + u.id + ')'}, 'listing/' + l.id).catch(e => console.error('admin notice: ' + e.message));
+  /* the admins hear about it; when the seller is hidden, only the owner is told who it is */
+  const who = {id: l.id, price, user: u.name + ' (' + u.id + ')'};
+  tellAdmins(null, 'adminListing', l.hide_seller ? {id: l.id, price, userHidden: true} : who, 'listing/' + l.id, l.hide_seller ? who : null).catch(e => console.error('admin notice: ' + e.message));
   return {listing: (await withExtras([l], u))[0]};
 };
 
@@ -103,12 +115,14 @@ const moderate = async (admin, roles, b, approve) => {
   const out = await db.get().tx(async x => {
     const l = await x.one('SELECT * FROM listings WHERE id = $1 FOR UPDATE', [String(b.id || '')]);
     if (!l) fail(404, 'not_found');
+    if (l.seller_id === admin.id && !roles.includes('owner')) fail(403, 'own_listing');   /* another admin checks it */
     if (l.status !== 'moderation' && !(b.takeDown && l.status === 'active')) fail(409, 'already_decided', {status: l.status});
     const status = approve ? 'active' : b.takeDown ? 'removed' : 'rejected';
     const r = await x.one('UPDATE listings SET status = $2, reject_reason = $3, moderated_by = $4, moderated_at = now(), updated_at = now() WHERE id = $1 RETURNING *',
       [l.id, status, approve ? null : reason, admin.id]);
     await logAdmin(x, admin, roles, approve ? 'listing.approve' : b.takeDown ? 'listing.take_down' : 'listing.reject', 'listing', l.id, approve ? {} : {reason});
     after.push(await notify(x, l.seller_id, approve ? 'listingOk' : 'listingNo', {id: l.id, reason}));
+    if (b.takeDown) await closeTalks(x, l.id, 'removed', after);
     return r;
   });
   await runAfter(after);
@@ -122,59 +136,120 @@ const DEAL_MS = 24 * 3600e3;
 const plusDay = d => (d ? new Date(new Date(d).getTime() + DEAL_MS).toISOString() : null);
 const pubPurchase = (p, me, extra = {}) => ({
   id: p.id, listing_id: p.listing_id, price: p.price, status: p.status, role: me === p.buyer_id ? 'buyer' : me === p.seller_id ? 'seller' : 'admin',
-  buyer_id: p.buyer_id, seller_id: p.seller_id, cancel_asked: p.cancel_asked, created_at: p.created_at, delivered_at: p.delivered_at, completed_at: p.completed_at, closed_at: p.closed_at,
-  hand_over_by: p.status === 'paid' ? plusDay(p.created_at) : null, seller_late: p.status === 'paid' && Date.now() >= new Date(p.created_at).getTime() + DEAL_MS,
+  buyer_id: p.buyer_id, seller_id: p.seller_id, cancel_asked: p.cancel_asked, created_at: p.created_at, paid_at: p.paid_at, delivered_at: p.delivered_at,
+  completed_at: p.completed_at, closed_at: p.closed_at,
+  hand_over_by: p.status === 'paid' ? plusDay(p.paid_at) : null, seller_late: p.status === 'paid' && Date.now() >= new Date(p.paid_at).getTime() + DEAL_MS,
   release_at: p.status === 'delivered' ? plusDay(p.delivered_at) : null, ...extra
 });
 const loadPurchase = async (x, id, lock) => x.one('SELECT * FROM purchases WHERE id = $1' + (lock ? ' FOR UPDATE' : ''), [String(id || '')]);
-const sysMsg = (x, pid, kind, params = {}) => x.query("INSERT INTO messages (purchase_id, role, sys) VALUES ($1, 'system', $2)", [pid, {kind, params}]);
+const sysMsg = (x, pid, kind, params = {}, to) => x.query("INSERT INTO messages (purchase_id, role, sys) VALUES ($1, 'system', $2)", [pid, to ? {kind, params, to} : {kind, params}]);
 
-const buy = async (u, b) => {
-  if (!idemOk(b.idem)) fail(400, 'bad_idem');
-  const split = b.split || {}, dc = split.dc ?? 0, alif = split.alif ?? 0;
-  if (!Number.isSafeInteger(dc) || !Number.isSafeInteger(alif) || dc < 0 || alif < 0 || dc + alif <= 0) fail(400, 'bad_split');
-  const p = db.get();
-  const old = (await p.query('SELECT * FROM purchases WHERE buyer_id = $1 AND idem_key = $2', [u.id, b.idem])).rows[0];
+/* "Buy": the chat with the seller opens; no money moves yet. The same buyer and account get the chat that is already open */
+const OPEN = ['talk', 'paid', 'delivered', 'disputed'];
+const startTalk = async (u, b) => {
+  const p = db.get(), lid = String(b.listing_id || '');
+  const mine = async () => (await p.query('SELECT * FROM purchases WHERE listing_id = $1 AND buyer_id = $2 AND status = ANY(string_to_array($3, \',\')) ORDER BY created_at DESC LIMIT 1',
+    [lid, u.id, OPEN.join(',')])).rows[0];
+  const old = await mine();
   if (old) return {purchase: pubPurchase(old, u.id), repeated: true};
   const after = [];
   let out;
   try {
     out = await p.tx(async x => {
-      const l = await x.one('SELECT * FROM listings WHERE id = $1 FOR UPDATE', [String(b.listing_id || '')]);
+      const l = await x.one('SELECT * FROM listings WHERE id = $1 FOR UPDATE', [lid]);
       if (!l || l.status !== 'active') fail(409, 'not_available');
       if (l.seller_id === u.id) fail(400, 'own_listing');
-      if (dc + alif !== l.price) fail(409, 'price_changed', {price: l.price});
-      const id = (await x.one("SELECT 'P-' || lpad(nextval('purchase_no')::text, 6, '0') AS id")).id;
-      const entries = [];
-      for (const [prov, amt] of [['dc', dc], ['alif', alif]]) {
-        if (!amt) continue;
-        entries.push({wallet: (await userWallet(x, u.id, prov)).id, provider: prov, amount: -amt}, {wallet: await sysWallet(x, 'escrow', prov), provider: prov, amount: amt});
-      }
-      const txId = await post(x, {kind: 'purchase_reserve', refType: 'purchase', refId: id, idem: 'purchase:' + u.id + ':' + b.idem, actor: u.id, entries});
-      const r = await x.one('INSERT INTO purchases (id, listing_id, buyer_id, seller_id, price, fee_bp, idem_key, reserve_tx) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
-        [id, l.id, u.id, l.seller_id, l.price, FEE_BP, b.idem, txId]);
-      for (const [prov, amt] of [['dc', dc], ['alif', alif]]) {
-        if (!amt) continue;
-        const fee = feeOf(amt, FEE_BP);
-        await x.query('INSERT INTO escrow (purchase_id, provider, amount, fee, seller_amount) VALUES ($1, $2, $3, $4, $5)', [id, prov, amt, fee, amt - fee]);
-      }
-      await x.query("UPDATE listings SET status = 'reserved', updated_at = now() WHERE id = $1", [l.id]);
-      await sysMsg(x, id, 'created', {listing: l.id, price: l.price, dc, alif});
-      after.push(await notify(x, l.seller_id, 'saleNew', {id, listing: l.id, price: l.price}));
+      const r = await x.one("INSERT INTO purchases (listing_id, buyer_id, seller_id, price, fee_bp, idem_key, status) VALUES ($1, $2, $3, $4, $5, $6, 'talk') RETURNING *",
+        [l.id, u.id, l.seller_id, l.price, FEE_BP, 'talk-' + crypto.randomUUID()]);
+      await sysMsg(x, r.id, 'talkStarted', {listing: l.id, price: l.price});
+      await sysMsg(x, r.id, 'talkBuyer', {}, 'buyer');
+      await sysMsg(x, r.id, 'talkSeller', {}, 'seller');
+      after.push(await notify(x, l.seller_id, 'talkNew', {id: r.id, listing: l.id, price: l.price}, r.id));
       return r;
     });
   } catch (e) {
-    if (e instanceof ApiError) throw e;
-    if (e.code === '23505') {   /* the same request twice at once, or another buyer got there first */
-      const again = (await p.query('SELECT * FROM purchases WHERE buyer_id = $1 AND idem_key = $2', [u.id, b.idem])).rows[0];
-      if (again) return {purchase: pubPurchase(again, u.id), repeated: true};
-      fail(409, 'not_available');
-    }
+    if (e.code === '23505') { const again = await mine(); if (again) return {purchase: pubPurchase(again, u.id), repeated: true}; }
     throw e;
   }
+  pinged.set(out.id + ':' + out.seller_id, Date.now());   /* he was just told; the first message does not ping him again */
   await runAfter(after);
-  auth.audit(u.id, 'purchase.create', null, {id: out.id, listing: out.listing_id, dc, alif});
+  auth.audit(u.id, 'purchase.talk', null, {id: out.id, listing: out.listing_id});
   return {purchase: pubPurchase(out, u.id)};
+};
+
+/* the buyer pays in the chat: the money is held by the site and the seller is told in the chat that he can hand it over */
+const pay = async (u, b) => {
+  if (!idemOk(b.idem)) fail(400, 'bad_idem');
+  const split = b.split || {}, dc = split.dc ?? 0, alif = split.alif ?? 0;
+  if (!Number.isSafeInteger(dc) || !Number.isSafeInteger(alif) || dc < 0 || alif < 0 || dc + alif <= 0) fail(400, 'bad_split');
+  const p = db.get(), id = String(b.id || '');
+  const pre = (await p.query('SELECT listing_id, buyer_id FROM purchases WHERE id = $1', [id])).rows[0];
+  if (!pre || pre.buyer_id !== u.id) fail(404, 'not_found');
+  const after = [];
+  const out = await p.tx(async x => {
+    /* the account first, then the deal: the same order as everywhere that touches both */
+    const l = await x.one('SELECT * FROM listings WHERE id = $1 FOR UPDATE', [pre.listing_id]);
+    const pur = await loadPurchase(x, id, true);
+    if (pur.status !== 'talk') {
+      if (pur.pay_idem === b.idem) return {pur, repeated: true};   /* the same tap again: it is paid already */
+      fail(409, 'wrong_state', {status: pur.status});
+    }
+    if (!l || l.status !== 'active') fail(409, 'not_available');
+    if (dc + alif !== pur.price) fail(409, 'price_changed', {price: pur.price});
+    const entries = [];
+    for (const [prov, amt] of [['dc', dc], ['alif', alif]]) {
+      if (!amt) continue;
+      entries.push({wallet: (await userWallet(x, u.id, prov)).id, provider: prov, amount: -amt}, {wallet: await sysWallet(x, 'escrow', prov), provider: prov, amount: amt});
+    }
+    const txId = await post(x, {kind: 'purchase_reserve', refType: 'purchase', refId: pur.id, idem: 'pay:' + pur.id, actor: u.id, entries});
+    const r = await x.one("UPDATE purchases SET status = 'paid', paid_at = now(), reserve_tx = $2, pay_idem = $3 WHERE id = $1 RETURNING *", [pur.id, txId, b.idem]);
+    for (const [prov, amt] of [['dc', dc], ['alif', alif]]) {
+      if (!amt) continue;
+      const fee = feeOf(amt, FEE_BP);
+      await x.query('INSERT INTO escrow (purchase_id, provider, amount, fee, seller_amount) VALUES ($1, $2, $3, $4, $5)', [pur.id, prov, amt, fee, amt - fee]);
+    }
+    await x.query("UPDATE listings SET status = 'reserved', updated_at = now() WHERE id = $1", [l.id]);
+    await sysMsg(x, pur.id, 'paid', {listing: l.id, price: pur.price, dc, alif});
+    /* the seller's notice in the chat: the buyer paid, the money is held, it comes to his balance when the sale is done */
+    await sysMsg(x, pur.id, 'sellerPaid', {}, 'seller');
+    after.push(await notify(x, pur.seller_id, 'saleNew', {id: pur.id, listing: l.id, price: pur.price}, pur.id));
+    return {pur: r};
+  });
+  if (out.repeated) return {purchase: pubPurchase(out.pur, u.id), repeated: true};
+  await runAfter(after);
+  auth.audit(u.id, 'purchase.create', null, {id: out.pur.id, listing: out.pur.listing_id, dc, alif});
+  return {purchase: pubPurchase(out.pur, u.id)};
+};
+
+/* before the payment the seller may lower the price for this buyer (never above the price in the listing) */
+const offer = async (u, b) => {
+  const price = int(b.price, 100, 5000000);
+  if (price === null) fail(400, 'bad_price');
+  const after = [];
+  const out = await db.get().tx(async x => {
+    const pur = await loadPurchase(x, b.id, true);
+    if (!pur || pur.seller_id !== u.id) fail(404, 'not_found');
+    if (pur.status !== 'talk') fail(409, 'wrong_state', {status: pur.status});
+    const l = await x.one('SELECT price FROM listings WHERE id = $1', [pur.listing_id]);
+    if (price > l.price) fail(400, 'offer_too_high', {max: l.price});
+    if (price === pur.price) return pur;
+    const r = await x.one('UPDATE purchases SET price = $2 WHERE id = $1 RETURNING *', [pur.id, price]);
+    await sysMsg(x, pur.id, price === l.price ? 'offerBack' : 'offer', {price, was: pur.price, list: l.price});
+    after.push(await notify(x, pur.buyer_id, price === l.price ? 'dealOfferBack' : 'dealOffer', {id: pur.id, listing: pur.listing_id, price}, pur.id));
+    return r;
+  });
+  await runAfter(after);
+  auth.audit(u.id, 'purchase.offer', null, {id: out.id, price: out.price});
+  return {purchase: pubPurchase(out, u.id)};
+};
+
+/* the account is sold or taken off: the chats about it that were never paid close, and their buyers are told */
+const closeTalks = async (x, lid, why, after) => {
+  const rows = await x.many("UPDATE purchases SET status = 'closed', closed_at = now() WHERE listing_id = $1 AND status = 'talk' RETURNING id, buyer_id", [lid]);
+  for (const r of rows) {
+    await sysMsg(x, r.id, why === 'sold' ? 'talkSold' : 'talkRemoved', {listing: lid});
+    after.push(await notify(x, r.buyer_id, why === 'sold' ? 'talkSold' : 'talkRemoved', {id: r.id, listing: lid}, r.id));
+  }
 };
 
 /* money out of escrow: to the seller (less the fee) or back to the buyer, part by part, each to its own kind of wallet */
@@ -217,6 +292,7 @@ const complete = async (x, pur, actor, kind, after) => {
   const {txId, parts} = await settle(x, pur, 'release', actor);
   const r = await x.one("UPDATE purchases SET status = 'completed', settle_tx = $2, completed_at = now(), closed_at = now() WHERE id = $1 RETURNING *", [pur.id, txId]);
   await x.query("UPDATE listings SET status = 'sold', sold_at = now(), updated_at = now() WHERE id = $1", [pur.listing_id]);
+  await closeTalks(x, pur.listing_id, 'sold', after);
   const got = partsText(parts);
   await sysMsg(x, pur.id, kind, {dc: got.dc ? got.dc.seller_amount : 0, alif: got.alif ? got.alif.seller_amount : 0});
   after.push(await notify(x, pur.seller_id, 'dealPaid', {id: pur.id, total: parts.reduce((s, e) => s + e.seller_amount, 0)}));
@@ -243,7 +319,7 @@ const cancel = async (u, b) => {
     const pur = await loadPurchase(x, b.id, true);
     if (!pur || (pur.buyer_id !== u.id && pur.seller_id !== u.id)) fail(404, 'not_found');
     if (pur.status !== 'paid') fail(409, 'wrong_state', {status: pur.status});
-    const late = (await x.one("SELECT $1::timestamptz <= now() - interval '24 hours' AS late", [pur.created_at])).late;
+    const late = (await x.one("SELECT $1::timestamptz <= now() - interval '24 hours' AS late", [pur.paid_at])).late;
     if (pur.buyer_id === u.id && late) {
       const {txId} = await settle(x, pur, 'refund', u.id);
       const r = await x.one("UPDATE purchases SET status = 'cancelled', settle_tx = $2, closed_at = now() WHERE id = $1 RETURNING *", [pur.id, txId]);
@@ -302,6 +378,8 @@ const propose = async (admin, roles, b) => {
     const d = await x.one('SELECT * FROM disputes WHERE id = $1 FOR UPDATE', [String(b.id || '')]);
     if (!d) fail(404, 'not_found');
     if (d.status !== 'open') fail(409, 'already_decided', {status: d.status});
+    const own = await x.one('SELECT 1 AS y FROM purchases WHERE id = $1 AND (buyer_id = $2 OR seller_id = $2)', [d.purchase_id, admin.id]);
+    if (own) fail(403, 'own_deal');   /* his own deal: other admins decide */
     const r = await x.one("UPDATE disputes SET status = 'proposed', proposal = $2, proposal_note = $3, proposed_by = $4, proposed_at = now() WHERE id = $1 RETURNING *", [d.id, b.resolution, note, admin.id]);
     await logAdmin(x, admin, roles, 'dispute.propose', 'dispute', d.id, {resolution: b.resolution, note});
     return r;
@@ -316,6 +394,7 @@ const decideProposal = async (admin, roles, b, agree) => {
     if (!d) fail(404, 'not_found');
     if (d.status !== 'proposed') fail(409, 'wrong_state', {status: d.status});
     if (d.proposed_by === admin.id) fail(403, 'second_admin');
+    if (await x.one('SELECT 1 AS y FROM purchases WHERE id = $1 AND (buyer_id = $2 OR seller_id = $2)', [d.purchase_id, admin.id])) fail(403, 'own_deal');
     if (!agree) {
       const note = cleanText(b.note, 1000);
       if (note.length < 3) fail(400, 'need_reason');
@@ -330,6 +409,7 @@ const decideProposal = async (admin, roles, b, agree) => {
     await x.query('UPDATE purchases SET status = $2, settle_tx = $3, closed_at = now(), completed_at = CASE WHEN $2 = \'completed\' THEN now() ELSE completed_at END WHERE id = $1', [pur.id, status, txId]);
     /* after a refund the listing does not come back by itself: the seller can put it up again */
     await x.query('UPDATE listings SET status = $2, sold_at = CASE WHEN $2 = \'sold\' THEN now() ELSE sold_at END, updated_at = now() WHERE id = $1', [pur.listing_id, d.proposal === 'release' ? 'sold' : 'removed']);
+    await closeTalks(x, pur.listing_id, d.proposal === 'release' ? 'sold' : 'removed', after);
     const r = await x.one("UPDATE disputes SET status = 'resolved', resolution = proposal, approved_by = $2, resolved_at = now() WHERE id = $1 RETURNING *", [d.id, admin.id]);
     await logAdmin(x, admin, roles, 'dispute.approve', 'dispute', d.id, {resolution: d.proposal, proposed_by: d.proposed_by});
     await sysMsg(x, pur.id, d.proposal === 'release' ? 'resolvedRelease' : 'resolvedRefund', {dispute: d.id});
@@ -351,6 +431,7 @@ const say = async (u, b, role) => {
   const p = db.get();
   const pur = (await p.query('SELECT * FROM purchases WHERE id = $1', [String(b.id || '')])).rows[0];
   if (!pur || (role !== 'admin' && !canRead(pur, u))) fail(404, 'not_found');
+  if (pur.status === 'closed') fail(409, 'chat_closed');
   let fileId = null;
   if (b.photo) {
     const f = await m.fileOf(String(b.photo));
@@ -387,8 +468,8 @@ const dealTimers = async () => {
   if (timersBusy) return;
   timersBusy = true;
   try {
-    const late = (await db.get().query(`SELECT id FROM purchases p WHERE status = 'paid' AND created_at <= now() - interval '24 hours'
-      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.purchase_id = p.id AND m.role = 'system' AND m.sys->>'kind' = 'sellerLate') ORDER BY created_at LIMIT 50`)).rows;
+    const late = (await db.get().query(`SELECT id FROM purchases p WHERE status = 'paid' AND paid_at <= now() - interval '24 hours'
+      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.purchase_id = p.id AND m.role = 'system' AND m.sys->>'kind' = 'sellerLate') ORDER BY paid_at LIMIT 50`)).rows;
     for (const {id} of late) {
       const after = [];
       await db.get().tx(async x => {
@@ -477,7 +558,8 @@ const ago = d => {
 };
 const DEP_ST = {pending: 'waiting for the admin of that wallet to check it', approved: 'credited', rejected: 'rejected'};
 const WD_ST = {pending: 'waiting for the admin to send it', paid: 'sent to the card', rejected: 'rejected, money returned to the wallet', cancelled: 'cancelled by the person, money returned'};
-const DEAL_ST = {paid: 'paid and held by the site, waiting for the seller to hand over the account', delivered: 'account handed over, waiting for the buyer to check and confirm',
+const DEAL_ST = {talk: 'chat with the seller, not paid yet', closed: 'chat closed without a payment (the account was sold or taken off)',
+  paid: 'paid and held by the site, waiting for the seller to hand over the account', delivered: 'account handed over, waiting for the buyer to check and confirm',
   completed: 'completed', cancelled: 'cancelled, money returned to the buyer', disputed: 'dispute open, money frozen, two admins are deciding', refunded: 'refunded to the buyer'};
 const LIST_ST = {moderation: 'waiting for an admin to check it', active: 'published in the catalog', rejected: 'rejected', reserved: 'in a deal now', sold: 'sold', removed: 'removed'};
 /* how the site works, with the button names of the person's language: shared by support and deal chats */
@@ -485,9 +567,9 @@ const siteFacts = (L, uid) => {
   const s = k => i18n.t(L, 'site.' + k), nav = ((i18n.DICT[L] || {}).site || {}).nav || [];
   return `How the site works (only these facts; do not invent others):
 - There are two wallets. «${s('w_dc')}» is topped up through a Dushanbe City card, «${s('w_alif')}» through an Alif card. Money is not moved between them.
-- Top up: «${nav[4] || ''}» → «${s('wallets')}» → «${s('topUp')}». Choose the bank, send the money to the card number shown there, and put the payment comment shown there (it is the person's ID, ${uid}) into the comment of the bank transfer. Then enter the amount, add a photo of the receipt and press «${s('depSend')}». The money appears after the admin of that wallet sees it arrived in the bank. One request: from 1 to 50 000 somoni.
+- Top up: «${nav[4] || ''}» → «${s('wallets')}» → «${s('topUp')}». Choose the bank, send the money to the card number shown there, and put the payment comment shown there (it is the person's ID${uid ? ', ' + uid : ', shown on that page'}) into the comment of the bank transfer. Then enter the amount, add a photo of the receipt and press «${s('depSend')}». The money appears after the admin of that wallet sees it arrived in the bank. One request: from 1 to 50 000 somoni.
 - Withdraw: «${nav[4] || ''}» → «${s('wallets')}» → «${s('withdraw')}». Choose the wallet, the bank of the card, the card number, the holder's name and the amount, then «${s('wdSend')}». The amount is set aside at once and the admin of that wallet sends it to the card within 24 hours; if that has not happened within 24 hours the person gets a notice. A request that is still waiting can be cancelled and the money comes back.
-- Buying: pick an account in the catalog on «${nav[0] || ''}», press «${s('buy')}» and choose which wallet or wallets pay (the parts must add up to the price). The site holds the money (escrow); the seller does not get it yet. In «${nav[1] || ''}» → «${s('segDeals')}» the seller hands over the account in the deal chat, within 24 hours of the payment; if he does not, the buyer may cancel alone («${s('actCancelNow')}») and the money goes back. After the handover the buyer gets a notice in the chat and has 24 hours to check the account and change its email and recovery details. The buyer can press «${s('actConfirm')}» sooner, or «${s('actDispute')}» if something is wrong: the money is frozen and two different admins decide. If neither happens within 24 hours, the money goes to the seller by itself, and after that the site is not responsible if the account is taken back. Before 24 hours the buyer can also ask to cancel; if the seller agrees, the money goes back to the wallets it came from.
+- Buying: pick an account in the catalog on «${nav[0] || ''}» and press «${s('buy')}»: a chat with the seller opens (in «${nav[1] || ''}» → «${s('segDeals')}»), and no money moves yet. Agree with the seller there (he may lower the price for this buyer with «${s('actOffer')}»). Then the buyer presses «${s('actPay')}» in that chat and chooses which wallet or wallets pay (the parts must add up to the price). The site holds the money (escrow); the seller does not get it yet, and the chat tells him the buyer has paid. Never hand over an account before that notice, and never pay outside that button. The seller hands over the account in the deal chat, within 24 hours of the payment; if he does not, the buyer may cancel alone («${s('actCancelNow')}») and the money goes back. After the handover the buyer gets a notice in the chat and has 24 hours to check the account and change its email and recovery details. The buyer can press «${s('actConfirm')}» sooner, or «${s('actDispute')}» if something is wrong: the money is frozen and two different admins decide. If neither happens within 24 hours, the money goes to the seller by itself, and after that the site is not responsible if the account is taken back. Before 24 hours the buyer can also ask to cancel; if the seller agrees, the money goes back to the wallets it came from.
 - Selling: «${nav[2] || ''}» (the + button): photos (up to 10), the account's details and the price, then send it for checking. An admin checks it and publishes it. After a sale the seller hands over the account in the deal chat and presses «${s('actDelivered')}». When the buyer confirms, 90% of the price goes to the seller's wallet; the site keeps 10%.
 - Safety: never share passwords or codes; FRENZY-MARKET admins never ask for them. Pay only through the site, never straight to a seller. Hand over account details only in the deal chat.
 
@@ -630,6 +712,8 @@ const aiAnswer = async u => {
    It cannot act on the deal: for a problem it points to «open a dispute» or to support. */
 const ASKS_AI = /(^|\s)@(ai|аи|ии)(?![\p{L}\p{N}])/iu, ASKS_AI_ALL = /(^|\s)@(ai|аи|ии)(?![\p{L}\p{N}])/giu;
 const DEAL_NEXT = {
+  talk: 'Nothing is paid yet. Buyer and seller agree in this chat; the seller can lower the price for this buyer («${actOffer}»). When they agree, the buyer presses «${actPay}» and pays from the site wallets; then the site holds the money and the seller is told he can hand over the account. The seller must not give the account or its details before that notice.',
+  closed: 'This chat closed without a payment: the account was sold to someone else or taken off.',
   paid: 'The seller must hand over the account in this chat and press «${actDelivered}» within 24 hours of the payment. Before that the buyer can ask to cancel («${actAskCancel}»); after 24 hours without a handover the buyer can cancel alone («${actCancelNow}») and get the money back.',
   delivered: 'The buyer has 24 hours from the handover to check the account and change its email and recovery details, then press «${actConfirm}», or «${actDispute}» if something is wrong. If neither happens within 24 hours, the money goes to the seller by itself.',
   completed: 'The deal is finished; the seller got 90% of the price. The buyer can leave a review.',
@@ -646,9 +730,9 @@ const aiDealSystem = (u, pur) => {
 Answer in ${LANG_NAME[L]}, unless the question is clearly in another language; then answer in that one. Tajik is written in Cyrillic with ӣ ӯ қ ғ ҳ ҷ.
 Be short and neutral: 1 to 4 sentences, plain text, no Markdown. Use the button names exactly as written below in «».
 
-${siteFacts(L, u.id)}
+${siteFacts(L, null)}
 
-This deal: ${pur.id}, account ${pur.listing_id}, price ${m.money(pur.price, L)}, status: ${DEAL_ST[pur.status] || pur.status}.${pur.status === 'paid' ? ' Hand-over deadline: ' + dushanbe(plusDay(pur.created_at)) + ' (Dushanbe time).' : pur.status === 'delivered' ? ' The money goes to the seller by itself at ' + dushanbe(plusDay(pur.delivered_at)) + ' (Dushanbe time).' : ''}
+This deal: ${pur.id}, account ${pur.listing_id}, price ${m.money(pur.price, L)}, status: ${DEAL_ST[pur.status] || pur.status}.${pur.status === 'paid' ? ' Hand-over deadline: ' + dushanbe(plusDay(pur.paid_at)) + ' (Dushanbe time).' : pur.status === 'delivered' ? ' The money goes to the seller by itself at ' + dushanbe(plusDay(pur.delivered_at)) + ' (Dushanbe time).' : ''}
 ${next}
 Questions are marked [buyer] or [seller]: that is who asks.
 
@@ -817,19 +901,34 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, {items: await withExtras(rows, c.user)}];
   }));
   userRoute('POST /api/listings/remove', {auth: true}, wrap(async c => {
-    const r = (await db.get().query("UPDATE listings SET status = 'removed', updated_at = now() WHERE id = $1 AND seller_id = $2 AND status IN ('moderation', 'active', 'rejected') RETURNING id", [String(c.body.id || ''), c.user.id])).rows[0];
-    if (!r) fail(409, 'wrong_state');
+    const after = [];
+    const r = await db.get().tx(async x => {
+      const l = await x.one("UPDATE listings SET status = 'removed', updated_at = now() WHERE id = $1 AND seller_id = $2 AND status IN ('moderation', 'active', 'rejected') RETURNING id", [String(c.body.id || ''), c.user.id]);
+      if (!l) fail(409, 'wrong_state');
+      await closeTalks(x, l.id, 'removed', after);   /* the chats about it that were never paid */
+      return l;
+    });
+    await runAfter(after);
     auth.audit(c.user.id, 'listing.remove', null, {id: r.id});
     return [200, {done: true}];
   }));
 
-  /* deals */
+  /* deals: "Buy" opens the chat (no money); the buyer pays in it; before that the seller may lower the price */
   userRoute('POST /api/purchases', {auth: true}, wrap(async c => {
     if (auth.tooMany('buy ' + c.user.id, 30, 60 * 6e4)) fail(429, 'too_many');
-    return [200, await buy(c.user, c.body)];
+    return [200, await startTalk(c.user, c.body)];
+  }));
+  userRoute('POST /api/purchases/pay', {auth: true}, wrap(async c => {
+    if (auth.tooMany('pay ' + c.user.id, 30, 60 * 6e4)) fail(429, 'too_many');
+    return [200, await pay(c.user, c.body)];
+  }));
+  userRoute('POST /api/purchases/offer', {auth: true}, wrap(async c => {
+    if (auth.tooMany('offer ' + c.user.id, 30, 60 * 6e4)) fail(429, 'too_many');
+    return [200, await offer(c.user, c.body)];
   }));
   userRoute('GET /api/purchases', {auth: true}, wrap(async c => {
-    const rows = (await db.get().query(`SELECT p.*, l.level, l.diamonds, (SELECT f.key FROM listing_photos lp JOIN files f ON f.id = lp.file_id WHERE lp.listing_id = l.id ORDER BY lp.pos LIMIT 1) AS photo,
+    const rows = (await db.get().query(`SELECT p.*, l.level, l.diamonds, l.status AS listing_status, l.price AS list_price, l.hide_seller,
+      (SELECT f.key FROM listing_photos lp JOIN files f ON f.id = lp.file_id WHERE lp.listing_id = l.id ORDER BY lp.pos LIMIT 1) AS photo,
       ub.name AS buyer_name, us.name AS seller_name, (SELECT max(id) FROM messages WHERE purchase_id = p.id) AS last_msg, coalesce(cr.last_id, 0) AS read_id,
       (SELECT count(*) FROM messages mm WHERE mm.purchase_id = p.id AND mm.id > coalesce(cr.last_id, 0) AND (mm.sender_id IS NULL OR mm.sender_id <> $1)
         AND coalesce(mm.sys->>'to', '') <> (CASE WHEN p.buyer_id = $1 THEN 'seller' ELSE 'buyer' END))::int AS unread,
@@ -838,8 +937,12 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
       LEFT JOIN chat_reads cr ON cr.purchase_id = p.id AND cr.user_id = $1
       WHERE p.buyer_id = $1 OR p.seller_id = $1 ORDER BY coalesce((SELECT max(created_at) FROM messages WHERE purchase_id = p.id), p.created_at) DESC LIMIT 100`, [c.user.id])).rows;
     const parts = rows.length ? (await db.get().query("SELECT * FROM escrow WHERE purchase_id = ANY(string_to_array($1, ','))", [rows.map(r => r.id).join(',')])).rows : [];
-    return [200, {items: rows.map(r => pubPurchase(r, c.user.id, {level: r.level, diamonds: r.diamonds, photo: r.photo, buyer_name: r.buyer_name, seller_name: r.seller_name,
-      unread: r.unread, review: r.review, parts: parts.filter(e => e.purchase_id === r.id).map(e => ({provider: e.provider, amount: e.amount, fee: e.fee, seller_amount: e.seller_amount, status: e.status}))}))}];
+    const hc = await auth.hideCtx(c.user);
+    return [200, {items: rows.map(r => {
+      const x = pubPurchase(r, c.user.id, {level: r.level, diamonds: r.diamonds, photo: r.photo, buyer_name: r.buyer_name, seller_name: r.seller_name, listing_status: r.listing_status, list_price: r.list_price,
+        unread: r.unread, review: r.review, parts: parts.filter(e => e.purchase_id === r.id).map(e => ({provider: e.provider, amount: e.amount, fee: e.fee, seller_amount: e.seller_amount, status: e.status}))});
+      return auth.hidesSeller(hc, r.seller_id, r.hide_seller, c.user.id) ? Object.assign(x, {seller_id: null, seller_name: null, seller_hidden: true}) : x;
+    })}];
   }));
   userRoute('GET /api/purchases/messages', {auth: true}, wrap(async c => {
     const p = db.get(), id = c.url.searchParams.get('id') || '';
@@ -851,7 +954,12 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     if (all.length) await p.query('INSERT INTO chat_reads (purchase_id, user_id, last_id) VALUES ($1, $2, $3) ON CONFLICT (purchase_id, user_id) DO UPDATE SET last_id = greatest(chat_reads.last_id, $3)',
       [id, c.user.id, all[all.length - 1].id]);
     const dispute = (await p.query('SELECT id, status, reason, opened_by, resolution FROM disputes WHERE purchase_id = $1 ORDER BY created_at DESC LIMIT 1', [id])).rows[0] || null;
-    return [200, {purchase: pubPurchase(pur, c.user.id), items, dispute, ai: await aiOn(), typing: dealBusy.has(id)}];
+    const l = (await p.query('SELECT status, price, hide_seller FROM listings WHERE id = $1', [pur.listing_id])).rows[0];
+    const hide = auth.hidesSeller(await auth.hideCtx(c.user), pur.seller_id, l.hide_seller, c.user.id);
+    const purchase = pubPurchase(pur, c.user.id, {listing_status: l.status, list_price: l.price});
+    if (hide) Object.assign(purchase, {seller_id: null, seller_hidden: true});
+    if (dispute && hide && dispute.opened_by === pur.seller_id) dispute.opened_by = null;
+    return [200, {purchase, items: hide ? items.map(m => (m.sender_id === pur.seller_id ? {...m, sender_id: null} : m)) : items, dispute, ai: await aiOn(), typing: dealBusy.has(id)}];
   }));
   userRoute('POST /api/purchases/message', {auth: true}, wrap(async c => {
     if (auth.tooMany('chat ' + c.user.id, 120, 10 * 6e4)) fail(429, 'too_many');
@@ -875,18 +983,23 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, {done: true}];
   }));
   userRoute('GET /api/reviews', {}, wrap(async c => {
-    const rows = (await db.get().query(`SELECT r.purchase_id, r.rating, r.body, r.created_at, ub.name AS buyer_name, us.name AS seller_name, us.id AS seller_id, p.listing_id
-      FROM reviews r JOIN users ub ON ub.id = r.buyer_id JOIN users us ON us.id = r.seller_id JOIN purchases p ON p.id = r.purchase_id ORDER BY r.created_at DESC LIMIT 100`)).rows;
+    const rows = (await db.get().query(`SELECT r.purchase_id, r.rating, r.body, r.created_at, ub.name AS buyer_name, us.name AS seller_name, us.id AS seller_id, p.listing_id, l.hide_seller
+      FROM reviews r JOIN users ub ON ub.id = r.buyer_id JOIN users us ON us.id = r.seller_id JOIN purchases p ON p.id = r.purchase_id JOIN listings l ON l.id = p.listing_id
+      ORDER BY r.created_at DESC LIMIT 100`)).rows;
     const avg = (await db.get().query('SELECT coalesce(avg(rating), 0)::float AS a, count(*)::int AS n FROM reviews')).rows[0];
-    return [200, {items: rows, average: Math.round(avg.a * 10) / 10, count: avg.n}];
+    const me = await auth.sessionUser(c.req, 'user'), hc = await auth.hideCtx(me);
+    const items = rows.map(({hide_seller, ...r}) => (auth.hidesSeller(hc, r.seller_id, hide_seller, me && me.id) ? {...r, seller_name: null, seller_id: null, seller_hidden: true} : r));
+    return [200, {items, average: Math.round(avg.a * 10) / 10, count: avg.n}];
   }));
 
   /* ---------- admin: review listings, look into deals, resolve disputes together ---------- */
   adminRoute('GET /api/admin/listings', {role: 'any'}, wrap(async c => {
     const status = c.url.searchParams.get('status') || 'moderation';
     const rows = (await db.get().query("SELECT l.*, u.name AS seller_name, u.tg_username FROM listings l JOIN users u ON u.id = l.seller_id WHERE ($1 = 'all' OR l.status = $1) ORDER BY l.created_at " + (status === 'moderation' ? 'ASC' : 'DESC') + ' LIMIT 100', [status])).rows;
-    const photos = await photosOf(rows.map(r => r.id));
-    return [200, {items: rows.map(l => ({...pubListing(l, photos, {[l.seller_id]: {id: l.seller_id, name: l.seller_name, tg: l.tg_username}}, null), reject_reason: l.reject_reason}))}];
+    const photos = await photosOf(rows.map(r => r.id)), hc = await auth.hideCtx(c.admin);
+    return [200, {items: rows.map(l => ({...pubListing(l, photos, {[l.seller_id]: auth.hidesSeller(hc, l.seller_id, l.hide_seller, c.admin.id) ? {hidden: true}
+      : {id: l.seller_id, name: l.seller_name, tg: l.tg_username, hidden: hc.sees && auth.hidesSeller({...hc, sees: false}, l.seller_id, l.hide_seller, null)}}, null),
+      reject_reason: l.reject_reason, own: l.seller_id === c.admin.id}))}];
   }));
   adminRoute('POST /api/admin/listings/approve', {role: 'any'}, wrap(async c => [200, await moderate(c.admin, c.roles, c.body, true)]));
   adminRoute('POST /api/admin/listings/reject', {role: 'any'}, wrap(async c => [200, await moderate(c.admin, c.roles, c.body, false)]));
@@ -894,18 +1007,28 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
   adminRoute('GET /api/admin/disputes', {role: 'any'}, wrap(async c => {
     const status = c.url.searchParams.get('status') || 'open';
     const rows = (await db.get().query(`SELECT d.*, p.price, p.listing_id, p.buyer_id, p.seller_id, ub.name AS buyer_name, us.name AS seller_name, uo.name AS opened_name,
-      pp.name AS proposed_name, ua.name AS approved_name FROM disputes d JOIN purchases p ON p.id = d.purchase_id JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id
+      pp.name AS proposed_name, ua.name AS approved_name, l.hide_seller FROM disputes d JOIN purchases p ON p.id = d.purchase_id JOIN listings l ON l.id = p.listing_id
+      JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id
       JOIN users uo ON uo.id = d.opened_by LEFT JOIN users pp ON pp.id = d.proposed_by LEFT JOIN users ua ON ua.id = d.approved_by
       WHERE ($1 = 'all' OR ($1 = 'open' AND d.status <> 'resolved')) ORDER BY d.created_at DESC LIMIT 100`, [status])).rows;
     const parts = rows.length ? (await db.get().query("SELECT * FROM escrow WHERE purchase_id = ANY(string_to_array($1, ','))", [rows.map(r => r.purchase_id).join(',')])).rows : [];
-    return [200, {items: rows.map(d => ({...d, parts: parts.filter(e => e.purchase_id === d.purchase_id), mine: d.proposed_by === c.admin.id}))}];
+    const hc = await auth.hideCtx(c.admin);
+    return [200, {items: rows.map(({hide_seller, ...d}) => {
+      const x = {...d, parts: parts.filter(e => e.purchase_id === d.purchase_id), mine: d.proposed_by === c.admin.id, own: d.buyer_id === c.admin.id || d.seller_id === c.admin.id};
+      if (!auth.hidesSeller(hc, d.seller_id, hide_seller, c.admin.id)) return x;
+      if (d.opened_by === d.seller_id) Object.assign(x, {opened_by: null, opened_name: null});
+      return Object.assign(x, {seller_id: null, seller_name: null, seller_hidden: true});
+    })}];
   }));
   adminRoute('GET /api/admin/chat', {role: 'any'}, wrap(async c => {
     const id = c.url.searchParams.get('id') || '';
-    const pur = (await db.get().query('SELECT * FROM purchases WHERE id = $1', [id])).rows[0];
+    const pur = (await db.get().query('SELECT p.*, l.hide_seller FROM purchases p JOIN listings l ON l.id = p.listing_id WHERE p.id = $1', [id])).rows[0];
     if (!pur) fail(404, 'not_found');
     auth.audit(c.admin.id, 'admin.read_chat', c.ip, {purchase: id});
-    return [200, {purchase: pubPurchase(pur, null), items: await messagesOf(id)}];
+    const hide = auth.hidesSeller(await auth.hideCtx(c.admin), pur.seller_id, pur.hide_seller, c.admin.id), items = await messagesOf(id);
+    const purchase = pubPurchase(pur, null);
+    if (hide) Object.assign(purchase, {seller_id: null, seller_hidden: true});
+    return [200, {purchase, items: hide ? items.map(m => (m.sender_id === pur.seller_id ? {...m, sender_id: null} : m)) : items}];
   }));
   adminRoute('POST /api/admin/chat', {role: 'any'}, wrap(async c => {
     const pur = (await db.get().query("SELECT status FROM purchases WHERE id = $1", [String(c.body.id || '')])).rows[0];
@@ -968,9 +1091,10 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, {enabled: on}];
   }));
   adminRoute('GET /api/admin/purchases', {role: 'any'}, wrap(async c => {
-    const rows = (await db.get().query(`SELECT p.*, ub.name AS buyer_name, us.name AS seller_name FROM purchases p JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id
-      ORDER BY p.created_at DESC LIMIT 100`)).rows;
-    return [200, {items: rows}];
+    const rows = (await db.get().query(`SELECT p.*, ub.name AS buyer_name, us.name AS seller_name, l.hide_seller FROM purchases p JOIN listings l ON l.id = p.listing_id
+      JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id ORDER BY p.created_at DESC LIMIT 100`)).rows;
+    const hc = await auth.hideCtx(c.admin);
+    return [200, {items: rows.map(({hide_seller, ...r}) => (auth.hidesSeller(hc, r.seller_id, hide_seller, c.admin.id) ? {...r, seller_id: null, seller_name: null, seller_hidden: true} : r))}];
   }));
   return {start: () => {
     setInterval(dealTimers, +process.env.DEAL_TIMER_MS || 6e4).unref();
