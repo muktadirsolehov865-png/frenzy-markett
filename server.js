@@ -210,7 +210,6 @@ adminRoute('POST /api/admin/admins/add', {role: 'manage'}, async c => {
   await db.get().tx(async x => {
     if (roles[0] === 'full') await x.query("DELETE FROM admin_roles WHERE user_id = $1 AND role <> 'full'", [u.id]);
     for (const r of roles) await x.query('INSERT INTO admin_roles (user_id, role, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [u.id, r, c.admin.id]);
-    await x.query('UPDATE listings SET hide_seller = true WHERE seller_id = $1 AND NOT hide_seller', [u.id]);   /* an admin sells with his name hidden */
     await logAction(x, c, 'admin.add', u.id, {roles});
   });
   auth.audit(c.admin.id, 'admin.add', c.ip, {user: u.id, roles});
@@ -238,19 +237,19 @@ adminRoute('POST /api/admin/admins/remove', {role: 'manage'}, async c => {
 adminRoute('GET /api/admin/audit', {role: 'any'}, async c => {
   const before = +c.url.searchParams.get('before') || null;
   const rows = (await db.get().query('SELECT id, actor, event, ip, details, created_at FROM audit_logs WHERE ($1::bigint IS NULL OR id < $1) ORDER BY id DESC LIMIT 100', [before])).rows;
-  /* an admin who sells with his name hidden stays hidden here too: his own steps on his listings and deals show no one */
+  /* an admin (not the owner) stays hidden here too: his own steps on his listings and deals show no one */
   const hc = await auth.hideCtx(c.admin);
   if (!hc.sees) {
     const keyOf = r => { const d = r.details || {}; return /^listing\./.test(r.event) ? d.id : /^(purchase|dispute)\./.test(r.event) ? d.purchase || d.id : null; };
     const keys = [...new Set(rows.map(keyOf).filter(Boolean).map(String))];
     const sellerOf = new Map();
     if (keys.length) {
-      for (const x of (await db.get().query(`SELECT id, seller_id, hide_seller FROM listings WHERE id = ANY(string_to_array($1, ','))
-        UNION ALL SELECT p.id, p.seller_id, l.hide_seller FROM purchases p JOIN listings l ON l.id = p.listing_id WHERE p.id = ANY(string_to_array($1, ','))`, [keys.join(',')])).rows) sellerOf.set(x.id, x);
+      for (const x of (await db.get().query(`SELECT id, seller_id, NULL::text AS buyer_id FROM listings WHERE id = ANY(string_to_array($1, ','))
+        UNION ALL SELECT id, seller_id, buyer_id FROM purchases WHERE id = ANY(string_to_array($1, ','))`, [keys.join(',')])).rows) sellerOf.set(x.id, x);
     }
     for (const r of rows) {
       const x = sellerOf.get(String(keyOf(r) || ''));
-      if (x && r.actor && r.actor === x.seller_id && auth.hidesSeller(hc, x.seller_id, x.hide_seller, c.admin.id)) Object.assign(r, {actor: null, ip: null});
+      if (x && r.actor && (r.actor === x.seller_id || r.actor === x.buyer_id) && auth.hidesName(hc, r.actor, c.admin.id)) Object.assign(r, {actor: null, ip: null});
     }
   }
   return [200, {items: rows}];

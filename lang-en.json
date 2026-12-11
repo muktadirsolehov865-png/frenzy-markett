@@ -22,10 +22,11 @@
   "wrongPass": "⚠️ Wrong password. Go back to the site and try again.\nForgot it? Tap “Forgot password?” on the site.",
   "exists": "⚠️ This Telegram already has an account. Go back to the site and tap “Log in”.\nForgot your password? Tap “Forgot password?”.",
   "otherTg": "⚠️ This Telegram is not linked to your account on the site. Please confirm from the Telegram you signed up with.",
-  "blocked": "⛔ This account is blocked. Please contact support.",
+  "blocked": "⛔ This account is blocked.",
   "expired": "⌛ This link has expired. Go back to the site and tap the button again.",
   "adminCode": "🔐 Admin panel sign-in code: {code}\nValid for 5 minutes. If this was not you, do not share this code with anyone.",
-  "backupCaption": "🗄 FRENZY-MARKET backup: {users} accounts, {date} UTC.\nDo not delete or unpin this message: if the database is lost, the site restores its data from here."
+  "backupCaption": "🗄 FRENZY-MARKET backup: {users} accounts, {date} UTC.\nDo not delete or unpin this message: if the database is lost, the site restores its data from here.",
+  "blockedFake": "⛔ This account was blocked: a fake receipt was sent twice."
  },
  "notify": {
   "depositOk": "✅ Top-up {id} confirmed: {credited} added to {wallet}.",
@@ -66,7 +67,12 @@
   "dealOffer": "🏷 The seller lowered the price of account {listing} for you: {price}. If you agree, press «Pay» in the chat.",
   "dealOfferBack": "🏷 The seller set the price of account {listing} back to the listed one: {price}.",
   "talkSold": "Account {listing} you were chatting about was sold to another buyer.",
-  "talkRemoved": "Account {listing} you were chatting about was taken off sale."
+  "talkRemoved": "Account {listing} you were chatting about was taken off sale.",
+  "fakeReceipt": "fake receipt",
+  "fakeWarn": "⚠️ Your receipt was found to be fake ({n} of {max}). If you send another fake receipt, your account will be blocked automatically.",
+  "blockedFake": "⛔ Your account was blocked: you sent a fake receipt {n} times.",
+  "unblocked": "✅ Your account was unblocked. You can sign in again.",
+  "adminBlocked": "⛔ {user} was blocked automatically: {n} fake receipts."
  },
  "site": {
   "code": "EN",
@@ -498,7 +504,11 @@
   "e_chat_closed": "The chat is closed.",
   "e_offer_too_high": "The price cannot be higher than in the listing.",
   "sellerHidden": "Name hidden",
-  "chatClosedPh": "Chat closed"
+  "chatClosedPh": "Chat closed",
+  "errBlocked": "⛔ This account is blocked.",
+  "errBlockedFake": "⛔ This account was blocked: a fake receipt was sent twice.",
+  "depFakeWarn": "Do not send fake receipts: after 2 fake receipts the account is blocked automatically.",
+  "depFake": "Fake receipt"
  },
  "admin": {
   "title": "Admin panel",
@@ -739,6 +749,17 @@
   "ownListingNote": "This is your listing: another admin checks it.",
   "ownDealNote": "This is your deal: other admins decide it.",
   "e_own_listing": "You cannot check your own listing: another admin does it.",
-  "e_own_deal": "You cannot decide on your own deal."
+  "e_own_deal": "You cannot decide on your own deal.",
+  "fakeCheck": "Fake receipt",
+  "fakeHint": "After {max} fake receipts the user is blocked automatically. This user has: {n} of {max}.",
+  "fakeReceipts": "Fake receipts",
+  "fakeOf": "{n} of {max}",
+  "userBlockedNow": "Rejected. The user was blocked automatically: {n} fake receipts.",
+  "fakeCounted": "Rejected as a fake receipt ({n} of {max}). The user was warned.",
+  "blockedFakeWhy": "Blocked: fake receipts",
+  "unblock": "Unblock",
+  "cfUnblock": "Unblock {name}? Fake receipts will be counted from zero again.",
+  "unblockedOk": "Unblocked",
+  "e_not_blocked": "This user is not blocked."
  }
 }

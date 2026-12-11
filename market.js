@@ -57,13 +57,21 @@ const pubListing = (l, photos, sellers, me) => ({
   created_at: l.created_at, sold_at: l.sold_at, mine: !!(me && me.id === l.seller_id),
   ...(me && me.id === l.seller_id ? {reject_reason: l.reject_reason} : {})
 });
-/* a hidden seller (an admin who is not the owner): no name and no id, only how he does as a seller */
+/* a seller who is an admin (not the owner): no name and no id, only how he does as a seller */
 const hiddenSeller = s => ({hidden: true, rating: (s && s.rating) || 0, reviews: (s && s.reviews) || 0, sales: (s && s.sales) || 0});
+/* a deal's two sides as this viewer may see them: an admin's name and id are hidden from users and from the other admins */
+const maskDeal = (hc, viewerId, d) => {
+  const out = {...d};
+  if (auth.hidesName(hc, d.seller_id, viewerId)) Object.assign(out, {seller_id: null, seller_name: null, seller_hidden: true});
+  if (auth.hidesName(hc, d.buyer_id, viewerId)) Object.assign(out, {buyer_id: null, buyer_name: null, buyer_hidden: true});
+  return out;
+};
+const maskMsgs = (items, pur, hideS, hideB) => (hideS || hideB ? items.map(m => ((hideS && m.sender_id === pur.seller_id) || (hideB && m.sender_id === pur.buyer_id) ? {...m, sender_id: null} : m)) : items);
 const withExtras = async (rows, me, ctx) => {
   const [photos, sellers, hc] = await Promise.all([photosOf(rows.map(r => r.id)), ratingsOf(rows.map(r => r.seller_id)), ctx || auth.hideCtx(me)]);
   return rows.map(r => {
     const x = pubListing(r, photos, sellers, me);
-    if (auth.hidesSeller(hc, r.seller_id, r.hide_seller, me && me.id)) x.seller = hiddenSeller(x.seller);
+    if (auth.hidesName(hc, r.seller_id, me && me.id)) x.seller = hiddenSeller(x.seller);
     return x;
   });
 };
@@ -87,12 +95,12 @@ const createListing = async (u, b) => {
   if (files.length !== keys.length) fail(400, 'bad_photo');
   const open = (await p.query("SELECT count(*)::int AS n FROM listings WHERE seller_id = $1 AND status = 'moderation'", [u.id])).rows[0].n;
   if (open >= 10) fail(429, 'too_many_pending');
-  const hc = await auth.hideCtx(null), hide = auth.hidesSeller(hc, u.id, false, null);
+  const hide = auth.hidesName(await auth.hideCtx(null), u.id, null);   /* an admin selling: the other admins are not told who */
   let l;
   try {
     l = await p.tx(async x => {
-      const r = await x.one('INSERT INTO listings (seller_id, level, diamonds, sets, evo, emotes, prime, binds, description, price, idem_key, hide_seller) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *',
-        [u.id, level, diamonds, sets, evo, emotes, prime, binds.join(','), cleanText(b.description, 1000), price, b.idem, hide]);
+      const r = await x.one('INSERT INTO listings (seller_id, level, diamonds, sets, evo, emotes, prime, binds, description, price, idem_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *',
+        [u.id, level, diamonds, sets, evo, emotes, prime, binds.join(','), cleanText(b.description, 1000), price, b.idem]);
       for (let i = 0; i < keys.length; i++) await x.query('INSERT INTO listing_photos (listing_id, pos, file_id) VALUES ($1, $2, $3)', [r.id, i, files.find(f => f.key === keys[i]).id]);
       return r;
     });
@@ -104,7 +112,7 @@ const createListing = async (u, b) => {
   auth.audit(u.id, 'listing.create', null, {id: l.id, price});
   /* the admins hear about it; when the seller is hidden, only the owner is told who it is */
   const who = {id: l.id, price, user: u.name + ' (' + u.id + ')'};
-  tellAdmins(null, 'adminListing', l.hide_seller ? {id: l.id, price, userHidden: true} : who, 'listing/' + l.id, l.hide_seller ? who : null).catch(e => console.error('admin notice: ' + e.message));
+  tellAdmins(null, 'adminListing', hide ? {id: l.id, price, userHidden: true} : who, 'listing/' + l.id, hide ? who : null).catch(e => console.error('admin notice: ' + e.message));
   return {listing: (await withExtras([l], u))[0]};
 };
 
@@ -144,6 +152,7 @@ const pubPurchase = (p, me, extra = {}) => ({
 const loadPurchase = async (x, id, lock) => x.one('SELECT * FROM purchases WHERE id = $1' + (lock ? ' FOR UPDATE' : ''), [String(id || '')]);
 const sysMsg = (x, pid, kind, params = {}, to) => x.query("INSERT INTO messages (purchase_id, role, sys) VALUES ($1, 'system', $2)", [pid, to ? {kind, params, to} : {kind, params}]);
 
+const sellerBlocked = async (x, id) => !!(await x.one('SELECT blocked FROM users WHERE id = $1', [id])).blocked;
 /* "Buy": the chat with the seller opens; no money moves yet. The same buyer and account get the chat that is already open */
 const OPEN = ['talk', 'paid', 'delivered', 'disputed'];
 const startTalk = async (u, b) => {
@@ -157,7 +166,7 @@ const startTalk = async (u, b) => {
   try {
     out = await p.tx(async x => {
       const l = await x.one('SELECT * FROM listings WHERE id = $1 FOR UPDATE', [lid]);
-      if (!l || l.status !== 'active') fail(409, 'not_available');
+      if (!l || l.status !== 'active' || await sellerBlocked(x, l.seller_id)) fail(409, 'not_available');
       if (l.seller_id === u.id) fail(400, 'own_listing');
       const r = await x.one("INSERT INTO purchases (listing_id, buyer_id, seller_id, price, fee_bp, idem_key, status) VALUES ($1, $2, $3, $4, $5, $6, 'talk') RETURNING *",
         [l.id, u.id, l.seller_id, l.price, FEE_BP, 'talk-' + crypto.randomUUID()]);
@@ -194,7 +203,7 @@ const pay = async (u, b) => {
       if (pur.pay_idem === b.idem) return {pur, repeated: true};   /* the same tap again: it is paid already */
       fail(409, 'wrong_state', {status: pur.status});
     }
-    if (!l || l.status !== 'active') fail(409, 'not_available');
+    if (!l || l.status !== 'active' || await sellerBlocked(x, l.seller_id)) fail(409, 'not_available');
     if (dc + alif !== pur.price) fail(409, 'price_changed', {price: pur.price});
     const entries = [];
     for (const [prov, amt] of [['dc', dc], ['alif', alif]]) {
@@ -567,7 +576,7 @@ const siteFacts = (L, uid) => {
   const s = k => i18n.t(L, 'site.' + k), nav = ((i18n.DICT[L] || {}).site || {}).nav || [];
   return `How the site works (only these facts; do not invent others):
 - There are two wallets. «${s('w_dc')}» is topped up through a Dushanbe City card, «${s('w_alif')}» through an Alif card. Money is not moved between them.
-- Top up: «${nav[4] || ''}» → «${s('wallets')}» → «${s('topUp')}». Choose the bank, send the money to the card number shown there, and put the payment comment shown there (it is the person's ID${uid ? ', ' + uid : ', shown on that page'}) into the comment of the bank transfer. Then enter the amount, add a photo of the receipt and press «${s('depSend')}». The money appears after the admin of that wallet sees it arrived in the bank. One request: from 1 to 50 000 somoni.
+- Top up: «${nav[4] || ''}» → «${s('wallets')}» → «${s('topUp')}». Choose the bank, send the money to the card number shown there, and put the payment comment shown there (it is the person's ID${uid ? ', ' + uid : ', shown on that page'}) into the comment of the bank transfer. Then enter the amount, add a photo of the receipt and press «${s('depSend')}». The money appears after the admin of that wallet sees it arrived in the bank. One request: from 1 to 50 000 somoni. A fake receipt is rejected; after two fake receipts the account is blocked automatically (only the owner or an admin with all rights can unblock it).
 - Withdraw: «${nav[4] || ''}» → «${s('wallets')}» → «${s('withdraw')}». Choose the wallet, the bank of the card, the card number, the holder's name and the amount, then «${s('wdSend')}». The amount is set aside at once and the admin of that wallet sends it to the card within 24 hours; if that has not happened within 24 hours the person gets a notice. A request that is still waiting can be cancelled and the money comes back.
 - Buying: pick an account in the catalog on «${nav[0] || ''}» and press «${s('buy')}»: a chat with the seller opens (in «${nav[1] || ''}» → «${s('segDeals')}»), and no money moves yet. Agree with the seller there (he may lower the price for this buyer with «${s('actOffer')}»). Then the buyer presses «${s('actPay')}» in that chat and chooses which wallet or wallets pay (the parts must add up to the price). The site holds the money (escrow); the seller does not get it yet, and the chat tells him the buyer has paid. Never hand over an account before that notice, and never pay outside that button. The seller hands over the account in the deal chat, within 24 hours of the payment; if he does not, the buyer may cancel alone («${s('actCancelNow')}») and the money goes back. After the handover the buyer gets a notice in the chat and has 24 hours to check the account and change its email and recovery details. The buyer can press «${s('actConfirm')}» sooner, or «${s('actDispute')}» if something is wrong: the money is frozen and two different admins decide. If neither happens within 24 hours, the money goes to the seller by itself, and after that the site is not responsible if the account is taken back. Before 24 hours the buyer can also ask to cancel; if the seller agrees, the money goes back to the wallets it came from.
 - Selling: «${nav[2] || ''}» (the + button): photos (up to 10), the account's details and the price, then send it for checking. An admin checks it and publishes it. After a sale the seller hands over the account in the deal chat and presses «${s('actDelivered')}». When the buyer confirms, 90% of the price goes to the seller's wallet; the site keeps 10%.
@@ -852,6 +861,9 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     try { return await fn(c); }
     catch (e) { if (e instanceof ApiError) return [e.status, {error: e.code, ...(e.extra || {})}]; throw e; }
   };
+  m.setOnBlock(async (x, uid, after) => {
+    for (const r of await x.many("SELECT DISTINCT listing_id FROM purchases WHERE seller_id = $1 AND status = 'talk'", [uid])) await closeTalks(x, r.listing_id, 'removed', after);
+  });
   m.setHeldOf(async uid => {
     const rows = (await db.get().query("SELECT e.provider, sum(e.amount)::bigint AS s FROM escrow e JOIN purchases p ON p.id = e.purchase_id WHERE p.buyer_id = $1 AND e.status IN ('held', 'frozen') GROUP BY e.provider", [uid])).rows;
     return Object.fromEntries(rows.map(r => [r.provider, +r.s]));
@@ -874,14 +886,15 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
 
   /* public catalog */
   userRoute('GET /api/listings', {}, wrap(async c => {
-    const rows = (await db.get().query("SELECT * FROM listings WHERE status IN ('active', 'reserved') OR (status = 'sold' AND sold_at > now() - interval '24 hours') ORDER BY (status = 'sold'), created_at DESC LIMIT 200")).rows;
+    const rows = (await db.get().query(`SELECT l.* FROM listings l JOIN users u ON u.id = l.seller_id WHERE (l.status IN ('active', 'reserved') OR (l.status = 'sold' AND l.sold_at > now() - interval '24 hours'))
+      AND (NOT u.blocked OR l.status = 'sold') ORDER BY (l.status = 'sold'), l.created_at DESC LIMIT 200`)).rows;
     const me = await auth.sessionUser(c.req, 'user');
     return [200, {items: await withExtras(rows, me)}];
   }));
   userRoute('GET /api/listing', {}, wrap(async c => {
-    const l = (await db.get().query('SELECT * FROM listings WHERE id = $1', [c.url.searchParams.get('id') || ''])).rows[0];
+    const l = (await db.get().query('SELECT l.*, u.blocked AS seller_blocked FROM listings l JOIN users u ON u.id = l.seller_id WHERE l.id = $1', [c.url.searchParams.get('id') || ''])).rows[0];
     const me = await auth.sessionUser(c.req, 'user');
-    if (!l || (!PUBLIC.includes(l.status) && !(me && me.id === l.seller_id))) fail(404, 'not_found');
+    if (!l || (!PUBLIC.includes(l.status) && !(me && me.id === l.seller_id)) || (l.seller_blocked && l.status !== 'sold')) fail(404, 'not_found');
     return [200, {listing: (await withExtras([l], me))[0]}];
   }));
   /* listing photos are public once the listing is; before that only through /api/file (owner) or the admin panel */
@@ -927,7 +940,7 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, await offer(c.user, c.body)];
   }));
   userRoute('GET /api/purchases', {auth: true}, wrap(async c => {
-    const rows = (await db.get().query(`SELECT p.*, l.level, l.diamonds, l.status AS listing_status, l.price AS list_price, l.hide_seller,
+    const rows = (await db.get().query(`SELECT p.*, l.level, l.diamonds, l.status AS listing_status, l.price AS list_price,
       (SELECT f.key FROM listing_photos lp JOIN files f ON f.id = lp.file_id WHERE lp.listing_id = l.id ORDER BY lp.pos LIMIT 1) AS photo,
       ub.name AS buyer_name, us.name AS seller_name, (SELECT max(id) FROM messages WHERE purchase_id = p.id) AS last_msg, coalesce(cr.last_id, 0) AS read_id,
       (SELECT count(*) FROM messages mm WHERE mm.purchase_id = p.id AND mm.id > coalesce(cr.last_id, 0) AND (mm.sender_id IS NULL OR mm.sender_id <> $1)
@@ -941,7 +954,7 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, {items: rows.map(r => {
       const x = pubPurchase(r, c.user.id, {level: r.level, diamonds: r.diamonds, photo: r.photo, buyer_name: r.buyer_name, seller_name: r.seller_name, listing_status: r.listing_status, list_price: r.list_price,
         unread: r.unread, review: r.review, parts: parts.filter(e => e.purchase_id === r.id).map(e => ({provider: e.provider, amount: e.amount, fee: e.fee, seller_amount: e.seller_amount, status: e.status}))});
-      return auth.hidesSeller(hc, r.seller_id, r.hide_seller, c.user.id) ? Object.assign(x, {seller_id: null, seller_name: null, seller_hidden: true}) : x;
+      return maskDeal(hc, c.user.id, x);
     })}];
   }));
   userRoute('GET /api/purchases/messages', {auth: true}, wrap(async c => {
@@ -954,12 +967,11 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     if (all.length) await p.query('INSERT INTO chat_reads (purchase_id, user_id, last_id) VALUES ($1, $2, $3) ON CONFLICT (purchase_id, user_id) DO UPDATE SET last_id = greatest(chat_reads.last_id, $3)',
       [id, c.user.id, all[all.length - 1].id]);
     const dispute = (await p.query('SELECT id, status, reason, opened_by, resolution FROM disputes WHERE purchase_id = $1 ORDER BY created_at DESC LIMIT 1', [id])).rows[0] || null;
-    const l = (await p.query('SELECT status, price, hide_seller FROM listings WHERE id = $1', [pur.listing_id])).rows[0];
-    const hide = auth.hidesSeller(await auth.hideCtx(c.user), pur.seller_id, l.hide_seller, c.user.id);
-    const purchase = pubPurchase(pur, c.user.id, {listing_status: l.status, list_price: l.price});
-    if (hide) Object.assign(purchase, {seller_id: null, seller_hidden: true});
-    if (dispute && hide && dispute.opened_by === pur.seller_id) dispute.opened_by = null;
-    return [200, {purchase, items: hide ? items.map(m => (m.sender_id === pur.seller_id ? {...m, sender_id: null} : m)) : items, dispute, ai: await aiOn(), typing: dealBusy.has(id)}];
+    const l = (await p.query('SELECT status, price FROM listings WHERE id = $1', [pur.listing_id])).rows[0];
+    const hc = await auth.hideCtx(c.user), hideS = auth.hidesName(hc, pur.seller_id, c.user.id), hideB = auth.hidesName(hc, pur.buyer_id, c.user.id);
+    const purchase = maskDeal(hc, c.user.id, pubPurchase(pur, c.user.id, {listing_status: l.status, list_price: l.price}));
+    if (dispute && ((hideS && dispute.opened_by === pur.seller_id) || (hideB && dispute.opened_by === pur.buyer_id))) dispute.opened_by = null;
+    return [200, {purchase, items: maskMsgs(items, pur, hideS, hideB), dispute, ai: await aiOn(), typing: dealBusy.has(id)}];
   }));
   userRoute('POST /api/purchases/message', {auth: true}, wrap(async c => {
     if (auth.tooMany('chat ' + c.user.id, 120, 10 * 6e4)) fail(429, 'too_many');
@@ -983,12 +995,11 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, {done: true}];
   }));
   userRoute('GET /api/reviews', {}, wrap(async c => {
-    const rows = (await db.get().query(`SELECT r.purchase_id, r.rating, r.body, r.created_at, ub.name AS buyer_name, us.name AS seller_name, us.id AS seller_id, p.listing_id, l.hide_seller
-      FROM reviews r JOIN users ub ON ub.id = r.buyer_id JOIN users us ON us.id = r.seller_id JOIN purchases p ON p.id = r.purchase_id JOIN listings l ON l.id = p.listing_id
-      ORDER BY r.created_at DESC LIMIT 100`)).rows;
+    const rows = (await db.get().query(`SELECT r.purchase_id, r.rating, r.body, r.created_at, ub.name AS buyer_name, r.buyer_id, us.name AS seller_name, us.id AS seller_id, p.listing_id
+      FROM reviews r JOIN users ub ON ub.id = r.buyer_id JOIN users us ON us.id = r.seller_id JOIN purchases p ON p.id = r.purchase_id ORDER BY r.created_at DESC LIMIT 100`)).rows;
     const avg = (await db.get().query('SELECT coalesce(avg(rating), 0)::float AS a, count(*)::int AS n FROM reviews')).rows[0];
     const me = await auth.sessionUser(c.req, 'user'), hc = await auth.hideCtx(me);
-    const items = rows.map(({hide_seller, ...r}) => (auth.hidesSeller(hc, r.seller_id, hide_seller, me && me.id) ? {...r, seller_name: null, seller_id: null, seller_hidden: true} : r));
+    const items = rows.map(r => { const {buyer_id, ...x} = maskDeal(hc, me && me.id, r); return x; });   /* the writer's id is not shown on this page */
     return [200, {items, average: Math.round(avg.a * 10) / 10, count: avg.n}];
   }));
 
@@ -997,8 +1008,8 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     const status = c.url.searchParams.get('status') || 'moderation';
     const rows = (await db.get().query("SELECT l.*, u.name AS seller_name, u.tg_username FROM listings l JOIN users u ON u.id = l.seller_id WHERE ($1 = 'all' OR l.status = $1) ORDER BY l.created_at " + (status === 'moderation' ? 'ASC' : 'DESC') + ' LIMIT 100', [status])).rows;
     const photos = await photosOf(rows.map(r => r.id)), hc = await auth.hideCtx(c.admin);
-    return [200, {items: rows.map(l => ({...pubListing(l, photos, {[l.seller_id]: auth.hidesSeller(hc, l.seller_id, l.hide_seller, c.admin.id) ? {hidden: true}
-      : {id: l.seller_id, name: l.seller_name, tg: l.tg_username, hidden: hc.sees && auth.hidesSeller({...hc, sees: false}, l.seller_id, l.hide_seller, null)}}, null),
+    return [200, {items: rows.map(l => ({...pubListing(l, photos, {[l.seller_id]: auth.hidesName(hc, l.seller_id, c.admin.id) ? {hidden: true}
+      : {id: l.seller_id, name: l.seller_name, tg: l.tg_username, hidden: hc.sees && auth.hidesName({...hc, sees: false}, l.seller_id, null)}}, null),
       reject_reason: l.reject_reason, own: l.seller_id === c.admin.id}))}];
   }));
   adminRoute('POST /api/admin/listings/approve', {role: 'any'}, wrap(async c => [200, await moderate(c.admin, c.roles, c.body, true)]));
@@ -1007,28 +1018,25 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
   adminRoute('GET /api/admin/disputes', {role: 'any'}, wrap(async c => {
     const status = c.url.searchParams.get('status') || 'open';
     const rows = (await db.get().query(`SELECT d.*, p.price, p.listing_id, p.buyer_id, p.seller_id, ub.name AS buyer_name, us.name AS seller_name, uo.name AS opened_name,
-      pp.name AS proposed_name, ua.name AS approved_name, l.hide_seller FROM disputes d JOIN purchases p ON p.id = d.purchase_id JOIN listings l ON l.id = p.listing_id
+      pp.name AS proposed_name, ua.name AS approved_name FROM disputes d JOIN purchases p ON p.id = d.purchase_id
       JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id
       JOIN users uo ON uo.id = d.opened_by LEFT JOIN users pp ON pp.id = d.proposed_by LEFT JOIN users ua ON ua.id = d.approved_by
       WHERE ($1 = 'all' OR ($1 = 'open' AND d.status <> 'resolved')) ORDER BY d.created_at DESC LIMIT 100`, [status])).rows;
     const parts = rows.length ? (await db.get().query("SELECT * FROM escrow WHERE purchase_id = ANY(string_to_array($1, ','))", [rows.map(r => r.purchase_id).join(',')])).rows : [];
     const hc = await auth.hideCtx(c.admin);
-    return [200, {items: rows.map(({hide_seller, ...d}) => {
-      const x = {...d, parts: parts.filter(e => e.purchase_id === d.purchase_id), mine: d.proposed_by === c.admin.id, own: d.buyer_id === c.admin.id || d.seller_id === c.admin.id};
-      if (!auth.hidesSeller(hc, d.seller_id, hide_seller, c.admin.id)) return x;
-      if (d.opened_by === d.seller_id) Object.assign(x, {opened_by: null, opened_name: null});
-      return Object.assign(x, {seller_id: null, seller_name: null, seller_hidden: true});
+    return [200, {items: rows.map(d => {
+      const x = maskDeal(hc, c.admin.id, {...d, parts: parts.filter(e => e.purchase_id === d.purchase_id), mine: d.proposed_by === c.admin.id, own: d.buyer_id === c.admin.id || d.seller_id === c.admin.id});
+      if ((x.seller_hidden && d.opened_by === d.seller_id) || (x.buyer_hidden && d.opened_by === d.buyer_id)) Object.assign(x, {opened_by: null, opened_name: null});
+      return x;
     })}];
   }));
   adminRoute('GET /api/admin/chat', {role: 'any'}, wrap(async c => {
     const id = c.url.searchParams.get('id') || '';
-    const pur = (await db.get().query('SELECT p.*, l.hide_seller FROM purchases p JOIN listings l ON l.id = p.listing_id WHERE p.id = $1', [id])).rows[0];
+    const pur = (await db.get().query('SELECT * FROM purchases WHERE id = $1', [id])).rows[0];
     if (!pur) fail(404, 'not_found');
     auth.audit(c.admin.id, 'admin.read_chat', c.ip, {purchase: id});
-    const hide = auth.hidesSeller(await auth.hideCtx(c.admin), pur.seller_id, pur.hide_seller, c.admin.id), items = await messagesOf(id);
-    const purchase = pubPurchase(pur, null);
-    if (hide) Object.assign(purchase, {seller_id: null, seller_hidden: true});
-    return [200, {purchase, items: hide ? items.map(m => (m.sender_id === pur.seller_id ? {...m, sender_id: null} : m)) : items}];
+    const hc = await auth.hideCtx(c.admin), items = await messagesOf(id);
+    return [200, {purchase: maskDeal(hc, c.admin.id, pubPurchase(pur, null)), items: maskMsgs(items, pur, auth.hidesName(hc, pur.seller_id, c.admin.id), auth.hidesName(hc, pur.buyer_id, c.admin.id))}];
   }));
   adminRoute('POST /api/admin/chat', {role: 'any'}, wrap(async c => {
     const pur = (await db.get().query("SELECT status FROM purchases WHERE id = $1", [String(c.body.id || '')])).rows[0];
@@ -1091,10 +1099,10 @@ module.exports = function plug({userRoute, adminRoute, API_HEAD}) {
     return [200, {enabled: on}];
   }));
   adminRoute('GET /api/admin/purchases', {role: 'any'}, wrap(async c => {
-    const rows = (await db.get().query(`SELECT p.*, ub.name AS buyer_name, us.name AS seller_name, l.hide_seller FROM purchases p JOIN listings l ON l.id = p.listing_id
-      JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id ORDER BY p.created_at DESC LIMIT 100`)).rows;
+    const rows = (await db.get().query(`SELECT p.*, ub.name AS buyer_name, us.name AS seller_name FROM purchases p JOIN users ub ON ub.id = p.buyer_id JOIN users us ON us.id = p.seller_id
+      ORDER BY p.created_at DESC LIMIT 100`)).rows;
     const hc = await auth.hideCtx(c.admin);
-    return [200, {items: rows.map(({hide_seller, ...r}) => (auth.hidesSeller(hc, r.seller_id, hide_seller, c.admin.id) ? {...r, seller_id: null, seller_name: null, seller_hidden: true} : r))}];
+    return [200, {items: rows.map(r => maskDeal(hc, c.admin.id, r))}];
   }));
   return {start: () => {
     setInterval(dealTimers, +process.env.DEAL_TIMER_MS || 6e4).unref();

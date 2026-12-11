@@ -570,6 +570,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .hk{flex:1;min-width:0}
 .hk b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(var(--u) * 27)}
 .hk small{display:block;margin-top:calc(var(--u) * 4);color:#9ba29a;font-size:calc(var(--u) * 21)}
+.hk small.fake{color:#ff6b6b;font-weight:600}
 .hamt{flex:none;text-align:right;font-weight:700;font-size:calc(var(--u) * 28)}
 .hamt.plus{color:#49fd04}.hamt.minus{color:#ff8a8a}
 .hst{display:inline-block;margin-top:calc(var(--u) * 6);padding:calc(var(--u) * 4) calc(var(--u) * 12);border-radius:99px;background:#1b261b;color:#9ba29a;font-weight:700;font-size:calc(var(--u) * 19)}
@@ -606,6 +607,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .home .notice time{display:block;margin-top:calc(var(--u) * 10);color:#9a9c9a;font-size:calc(var(--u) * 19);text-align:right}
 .home .wd24{display:flex;align-items:center;gap:calc(var(--u) * 14);margin:calc(var(--u) * 24) calc(var(--u) * 4) 0;padding:calc(var(--u) * 18) calc(var(--u) * 20);border:calc(var(--u) * 2) solid #2e7d1f;border-radius:calc(var(--u) * 20);background:#0b1f08;color:#d9f5cf;font-weight:700;font-size:calc(var(--u) * 25);line-height:1.35}
 .home .wd24 svg{flex:none;width:calc(var(--u) * 40);height:calc(var(--u) * 40);color:#49fd04}
+.home .wd24.warn{border-color:#8a5a12;background:#1d1505}
+.home .wd24.warn svg{color:#ffb020}
 .dacts{display:flex;flex-wrap:wrap;gap:calc(var(--u) * 10);margin-top:calc(var(--u) * 16)}
 .dbtn{flex:1 1 auto;height:calc(var(--u) * 72);padding:0 calc(var(--u) * 22);border:0;border-radius:99px;font-weight:700;font-size:calc(var(--u) * 24)}
 .dbtn.go{background:#48fb01;color:#032200}
@@ -633,6 +636,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
 .rv+.rv{margin-top:calc(var(--u) * 12)}
 .rvh{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--u) * 12)}
 .rvh b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(var(--u) * 27)}
+.rvh b.hid{color:#cfd2cf;font-style:italic}
 .rvs{flex:none;color:#ffd24a;letter-spacing:.08em;font-size:calc(var(--u) * 26)}
 .rvs i{font-style:normal;color:#3b4a3b}
 .rv p{margin:calc(var(--u) * 10) 0 0;color:#e6ede4;font-size:calc(var(--u) * 25);line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -1008,6 +1012,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
       <h3 class="sec"><span class="t" data-i="depComment"></span> <small data-i="optional"></small></h3>
       <textarea class="inp" id="dCmt" maxlength="500" data-ph="depCommentPh" data-al="depComment"></textarea>
       <p class="hint" style="margin-top:calc(var(--u) * 22)" data-i="depHint"></p>
+      <p class="wd24 warn"><svg aria-hidden="true"><use href="#i-shield"/></svg><span class="t" data-i="depFakeWarn"></span></p>
     </form>
     <div class="ovcta"><button class="ctabtn" id="dSubmit" type="submit" form="dvForm"><svg aria-hidden="true"><use href="#i-send"/></svg><span class="t" data-i="depSend"></span></button></div>
   </section>
@@ -1522,7 +1527,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
   };
   const authErr = code => {
     const t = T[lang];
-    return ({bad_login: t.errBadLogin, short_pass: t.errPass, no_account: t.errNoAcc, wrong_pass: t.errWrongPass, exists: t.errExists, other_tg: t.errOtherTg, too_many: t.errMany, no_bot: t.errNoBot, expired: t.errExpired})[code] || t.errNet;
+    return ({bad_login: t.errBadLogin, short_pass: t.errPass, no_account: t.errNoAcc, wrong_pass: t.errWrongPass, exists: t.errExists, other_tg: t.errOtherTg, too_many: t.errMany, no_bot: t.errNoBot, expired: t.errExpired,
+      blocked: t.errBlocked, blocked_fake: t.errBlockedFake})[code] || t.errNet;
   };
   const signedIn = (r, kind) => {
     store.set('fm-session', r.token);
@@ -1651,7 +1657,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     if (r && r.ok) return signedIn(r, 'login');
     busy = false;
     if (r && r.error === 'bad_login') return flag($('fPass'), pass, t.errBadLogin);
-    toast(r ? authErr(r.error) : t.errNet, true);
+    toast(r ? authErr(r.error === 'blocked' && r.reason === 'fake_receipts' ? 'blocked_fake' : r.error) : t.errNet, true);
   };
   const setMode = (m, focus) => {
     mode = m;
@@ -2359,7 +2365,8 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
         const [d, w] = await Promise.all([api('deposits'), api('withdrawals')]);
         const all = (d.items || []).map(x => Object.assign({k: 'd'}, x)).concat((w.items || []).map(x => Object.assign({k: 'w'}, x))).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         html = all.map(x => '<li><div class="hk"><b>' + esc(fillT(x.k === 'd' ? t.depReq : t.wdReq, {id: x.id})) + '</b><small>' + esc(t['w_' + x.provider]) + ' · ' + esc(when(x.created_at)) +
-          (x.k === 'w' ? ' · ' + esc(x.card) : '') + '</small>' + stLabel(x.status) + (x.reject_reason ? '<small>' + esc(x.reject_reason) + '</small>' : '') + '</div>' +
+          (x.k === 'w' ? ' · ' + esc(x.card) : '') + '</small>' + stLabel(x.status) + (x.fake ? '<small class="fake">' + esc(t.depFake) + '</small>' : '') +
+          (x.reject_reason ? '<small>' + esc(x.reject_reason) + '</small>' : '') + '</div>' +
           '<div class="hamt ' + (x.k === 'd' ? 'plus' : 'minus') + '">' + (x.k === 'd' ? '+' : '−') + som(x.k === 'd' && x.credited ? x.credited : x.amount) +
           (x.k === 'w' && x.status === 'pending' ? '<button class="hcancel" type="button" data-cancel="' + esc(x.id) + '">' + esc(t.wdCancel) + '</button>' : '') + '</div></li>').join('');
       }
@@ -2458,7 +2465,7 @@ textarea.inp{height:calc(var(--u) * 190);padding:calc(var(--u) * 18) calc(var(--
     try { r = await api('reviews'); } catch (e) {}
     if (!r || !r.ok) { $('rvList').innerHTML = '<p class="hempty">' + esc(t.e_net) + '</p>'; return; }
     $('rvAvg').textContent = r.count ? fillT(t.rvAvg, {r: r.average, n: r.count}) : '';
-    $('rvList').innerHTML = r.items.length ? r.items.map(x => '<article class="rv"><div class="rvh"><b>' + esc(x.buyer_name) + '</b><span class="rvs" aria-label="' + x.rating + '/5">' +
+    $('rvList').innerHTML = r.items.length ? r.items.map(x => '<article class="rv"><div class="rvh"><b' + (x.buyer_hidden ? ' class="hid"' : '') + '>' + esc(x.buyer_hidden ? T[lang].sellerHidden : x.buyer_name) + '</b><span class="rvs" aria-label="' + x.rating + '/5">' +
       '★'.repeat(x.rating) + '<i>' + '★'.repeat(5 - x.rating) + '</i></span></div>' + (x.body ? '<p>' + esc(x.body) + '</p>' : '') +
       '<small>' + esc(fillT(t.rvAbout, {seller: x.seller_hidden ? t.sellerHidden : x.seller_name, id: x.listing_id}) + ' · ' + when(x.created_at)) + '</small></article>').join('')
       : '<p class="hempty">' + esc(t.rvNone) + '</p>';

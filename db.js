@@ -495,6 +495,18 @@ ALTER TABLE purchases ADD CONSTRAINT purchases_paid_time CHECK ((status IN ('tal
 CREATE UNIQUE INDEX purchases_one_talk ON purchases(listing_id, buyer_id) WHERE status = 'talk';
 ALTER TABLE listings ADD COLUMN hide_seller BOOLEAN NOT NULL DEFAULT false;
 UPDATE listings SET hide_seller = true WHERE seller_id IN (SELECT user_id FROM admin_roles);
+`,
+/* 6: a top-up an admin rejects as a fake receipt is marked so (fake). After two of them the account is blocked by itself
+   (blocked_at, blocked_reason). The owner or an admin with all rights can unblock it; the count starts again from then
+   (unblocked_at). Whose name is hidden goes by who is an admin now, so the listings' hide_seller mark is no longer used */
+`
+ALTER TABLE deposits ADD COLUMN fake BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE deposits ADD CONSTRAINT deposits_fake_rejected CHECK (NOT fake OR status = 'rejected');
+CREATE INDEX deposits_fake ON deposits(user_id, decided_at) WHERE fake;
+ALTER TABLE users ADD COLUMN blocked_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN blocked_reason TEXT CHECK (length(blocked_reason) <= 40);
+ALTER TABLE users ADD COLUMN unblocked_at TIMESTAMPTZ;
+UPDATE listings SET hide_seller = false WHERE hide_seller;
 `
 ];
 

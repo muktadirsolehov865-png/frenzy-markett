@@ -55,6 +55,9 @@ header{position:sticky;top:0;z-index:5;background:rgba(2,6,2,.92);backdrop-filte
 .thumb{display:block;width:96px;height:96px;margin-top:10px;border:1px solid var(--line2);border-radius:10px;object-fit:cover;background:#0b0b0b}
 .warn{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#2a2208;color:var(--warn);font-size:13px}
 .muted{color:var(--mut)}
+.bad-t{color:var(--bad)}
+label.chk.fake{display:flex;align-items:center;gap:10px;margin:4px 0 6px;padding:12px 14px;border:1px solid #5a2424;border-radius:12px;background:#1d0b0b;cursor:pointer}
+label.chk.fake input{width:20px;height:20px;accent-color:#ff5a5a}
 .empty{padding:30px 10px;text-align:center;color:var(--mut)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .stat{padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
@@ -311,10 +314,24 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
       e.preventDefault();
       const x = await api('user?id=' + encodeURIComponent($('fuId').value.trim()));
       if (!x.ok) { $('fuOut').innerHTML = '<p class="empty">' + esc(errText(x)) + '</p>'; return; }
-      $('fuOut').innerHTML = '<div class="card"><div class="ch"><span class="id">' + esc(x.user.id) + '</span> ' + esc(x.user.name) + (x.user.blocked ? ' <span class="st rejected">' + esc(tr('blocked')) + '</span>' : '') + '</div>' +
-        '<dl class="kv"><dt>Telegram</dt><dd>' + esc(x.user.tg_username ? '@' + x.user.tg_username : '—') + '</dd><dt>☎</dt><dd>' + esc(x.user.phone || '—') + '</dd>' +
+      const ub = x.user;
+      $('fuOut').innerHTML = '<div class="card"><div class="ch"><span class="id">' + esc(ub.id) + '</span> ' + esc(ub.name) + (ub.blocked ? ' <span class="st rejected">' + esc(tr('blocked')) + '</span>' : '') + '</div>' +
+        (ub.blocked ? '<p class="bad-t" style="margin:6px 0">' + esc(ub.blocked_reason === 'fake_receipts' ? tr('blockedFakeWhy') : tr('blocked')) + (ub.blocked_at ? ' · ' + esc(when(ub.blocked_at)) : '') + '</p>' +
+          (me.roles.includes('manage') ? '<div class="acts"><button class="btn" type="button" id="fuUnblock">' + esc(tr('unblock')) + '</button></div>' : '') : '') +
+        '<dl class="kv"><dt>Telegram</dt><dd>' + esc(ub.tg_username ? '@' + ub.tg_username : '—') + '</dd><dt>☎</dt><dd>' + esc(ub.phone || '—') + '</dd>' +
+        (ub.fakes ? '<dt>' + esc(tr('fakeReceipts')) + '</dt><dd class="bad-t"><b>' + esc(tr('fakeOf', {n: ub.fakes, max: 2})) + '</b></dd>' : '') +
         x.wallets.map(w => '<dt>' + esc(wallet(w.provider)) + '</dt><dd><b>' + money(w.balance) + '</b></dd>').join('') + '</dl>' +
         '<h2>' + esc(tr('history')) + '</h2><table class="tbl"><tbody>' + x.ledger.map(e => '<tr><td>' + esc(when(e.created_at)) + '<br><span class="muted">' + esc(tr('k_' + e.kind)) + ' ' + (e.hidden ? esc(tr('hiddenSale')) : esc(e.ref_id || '')) + ' · ' + esc(wallet(e.provider)) + '</span></td><td class="r ' + (e.amount > 0 ? 'ok' : 'no') + '">' + (e.amount > 0 ? '+' : '−') + money(Math.abs(e.amount)) + '</td></tr>').join('') + '</tbody></table></div>';
+      if ($('fuUnblock')) $('fuUnblock').addEventListener('click', () => sheet('<h3>' + esc(tr('unblock')) + '</h3><p>' + esc(tr('cfUnblock', {name: ub.name + ' · ' + ub.id})) + '</p><p class="err" id="sErr"></p>' +
+        '<div class="acts"><button class="btn" id="sGo" type="button">' + esc(tr('unblock')) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
+          $('sGo').addEventListener('click', async () => {
+            $('sGo').disabled = true;
+            const r = await api('users/unblock', {id: ub.id});
+            $('sGo').disabled = false;
+            if (!r.ok) { $('sErr').textContent = errText(r); return; }
+            closeSheet(); toast(tr('unblockedOk')); $('fu').requestSubmit();
+          });
+        }));
     });
   };
 
@@ -326,14 +343,16 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     if (!r.ok) return view('<p class="empty">' + esc(errText(r)) + '</p>');
     view(segHtml(filter.deposits, [['pending', 'pending'], ['all', 'all']]) + (r.items.length ? r.items.map(d =>
       '<div class="card' + (focus === d.id ? ' hl' : '') + '" id="c-' + esc(d.id) + '"><div class="ch"><span class="id">' + esc(d.id) + '</span><span class="st ' + d.status + '">' + esc(tr('st_' + d.status)) + '</span><span class="amt">' + money(d.amount) + '</span></div>' +
-      '<dl class="kv"><dt>' + esc(tr('user')) + '</dt><dd>' + esc(d.user_name) + ' · ' + esc(d.user_id) + (d.user_tg ? ' · @' + esc(d.user_tg) : '') + '</dd>' +
+      '<dl class="kv"><dt>' + esc(tr('user')) + '</dt><dd>' + esc(d.user_name) + ' · ' + esc(d.user_id) + (d.user_tg ? ' · @' + esc(d.user_tg) : '') +
+        (d.user_blocked ? ' <span class="st rejected">' + esc(tr('blocked')) + '</span>' : '') + '</dd>' +
+      (d.user_fakes ? '<dt>' + esc(tr('fakeReceipts')) + '</dt><dd class="bad-t"><b>' + esc(tr('fakeOf', {n: d.user_fakes, max: d.fake_limit})) + '</b></dd>' : '') +
       '<dt>' + esc(tr('wallet')) + '</dt><dd>' + esc(wallet(d.provider)) + '</dd>' +
       '<dt>' + esc(tr('paidTo')) + '</dt><dd><span class="mono">' + esc(d.account ? d.account.replace(/(\d{4})(?=\d)/g, '$1 ') : '—') + '</span> · ' + esc(d.account_holder || '') + '</dd>' +
       '<dt>' + esc(tr('bankCode')) + '</dt><dd class="mono"><b>' + esc(d.user_id) + '</b></dd>' +
       (d.payer_ref ? '<dt>' + esc(tr('payerRef')) + '</dt><dd>' + esc(d.payer_ref) + '</dd>' : '') +
       '<dt>' + esc(tr('date')) + '</dt><dd>' + esc(when(d.created_at)) + '</dd>' +
       (d.status === 'approved' && d.credited !== d.amount ? '<dt>' + esc(tr('credited')) + '</dt><dd><b>' + money(d.credited) + '</b></dd>' : '') +
-      (d.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + esc(d.reject_reason) + '</dd>' : '') +
+      (d.fake || d.reject_reason ? '<dt>' + esc(tr('reason')) + '</dt><dd>' + (d.fake ? '<b class="bad-t">' + esc(tr('fakeCheck')) + '</b>' + (d.reject_reason ? ' · ' : '') : '') + esc(d.reject_reason || '') + '</dd>' : '') +
       (d.decided_by ? '<dt>' + esc(tr('decidedBy')) + '</dt><dd>' + esc(d.decided_by) + '</dd>' : '') + '</dl>' +
       (d.comment ? '<div class="say"><b>💬 ' + esc(tr('customerComment')) + '</b>' + esc(d.comment) + '</div>' : '') +
       (d.receipt ? '<img class="thumb" data-receipt="' + esc(d.receipt) + '" alt="' + esc(tr('receipt')) + '">' : '') +
@@ -345,7 +364,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     $('view').addEventListener('click', e => {
       const ok = e.target.closest('[data-ok]'), no = e.target.closest('[data-no]');
       if (ok) approveSheet(byId(ok.dataset.ok));
-      if (no) rejectSheet('deposits/reject', byId(no.dataset.no), renderDeposits);
+      if (no) rejectSheet('deposits/reject', byId(no.dataset.no), renderDeposits, 'reject', true);
     });
     if (focus) { const c = $('c-' + focus); if (c) c.scrollIntoView({block: 'center'}); }
   };
@@ -377,18 +396,25 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
         closeSheet(); toast(tr('done')); renderDeposits();
       });
     });
-  const rejectSheet = (path, d, again, title = 'reject') => sheet(
-    '<h3>' + esc(tr(title)) + ' · ' + esc(d.id) + '</h3><label class="f" for="sWhy">' + esc(tr('reason')) + '</label><textarea class="i" id="sWhy" maxlength="300"></textarea>' +
+  const rejectSheet = (path, d, again, title = 'reject', canFake = false) => sheet(
+    '<h3>' + esc(tr(title)) + ' · ' + esc(d.id) + '</h3>' +
+    (canFake ? '<label class="chk fake"><input type="checkbox" id="sFake"> <b>' + esc(tr('fakeCheck')) + '</b></label>' +
+      '<p class="muted" id="sFakeHint">' + esc(tr('fakeHint', {n: d.user_fakes || 0, max: d.fake_limit || 2})) + '</p>' : '') +
+    '<label class="f" for="sWhy">' + esc(tr('reason')) + '</label><textarea class="i" id="sWhy" maxlength="300"></textarea>' +
     '<p class="muted">' + esc(tr('reasonHint')) + '</p><p class="err" id="sErr"></p>' +
     '<div class="acts"><button class="btn bad" id="sGo" type="button">' + esc(tr(title)) + '</button><button class="btn sec" type="button" data-close>' + esc(tr('cancel')) + '</button></div>', () => {
       $('sWhy').focus();
+      const fake = () => !!($('sFake') && $('sFake').checked);
       $('sGo').addEventListener('click', async () => {
-        if ($('sWhy').value.trim().length < 3) { $('sErr').textContent = tr('e_need_reason'); return; }
+        if (!fake() && $('sWhy').value.trim().length < 3) { $('sErr').textContent = tr('e_need_reason'); return; }
+        const isFake = fake();
         $('sGo').disabled = true;
-        const r = await api(path, {id: d.id, reason: $('sWhy').value});
+        const r = await api(path, Object.assign({id: d.id, reason: $('sWhy').value}, isFake ? {fake: true} : {}));
         $('sGo').disabled = false;
         if (!r.ok) { $('sErr').textContent = errText(r); return; }
-        closeSheet(); toast(tr('done')); again(); refreshCounts();
+        closeSheet();
+        toast(r.blocked ? tr('userBlockedNow', {n: r.fakes}) : isFake ? tr('fakeCounted', {n: r.fakes, max: d.fake_limit || 2}) : tr('done'));
+        again(); refreshCounts();
       });
     });
 
@@ -512,7 +538,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     const lines = d.parts.map(e => wallet(e.provider) + ' ' + money(res === 'release' ? e.seller_amount : e.amount)).join(', ');
     const fee = d.parts.reduce((n, e) => n + e.fee, 0);
     const seller = d.seller_hidden ? tr('nameHidden') : d.seller_name + ' (' + d.seller_id + ')';
-    return '<p><b>' + esc(res === 'release' ? tr('previewRelease', {seller, lines, fee: money(fee)}) : tr('previewRefund', {buyer: d.buyer_name + ' (' + d.buyer_id + ')', lines})) + '</b></p>';
+    const buyer = d.buyer_hidden ? tr('nameHidden') : d.buyer_name + ' (' + d.buyer_id + ')';
+    return '<p><b>' + esc(res === 'release' ? tr('previewRelease', {seller, lines, fee: money(fee)}) : tr('previewRefund', {buyer, lines})) + '</b></p>';
   };
   const renderDisputes = async () => {
     const g0 = gen;
@@ -522,7 +549,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2
     view(segHtml(filter.disputes, [['open', 'ds_open'], ['all', 'all']]) + (r.items.length ? r.items.map(d =>
       '<div class="card' + (focus === d.id ? ' hl' : '') + '" id="c-' + esc(d.id) + '"><div class="ch"><span class="id">' + esc(d.id) + '</span><span class="st ' + (DSTAT[d.status] || '') + '">' + esc(tr('ds_' + d.status)) + '</span><span class="amt">' + money(d.price) + '</span></div>' +
       '<dl class="kv"><dt>' + esc(tr('deal')) + '</dt><dd>' + esc(d.purchase_id) + ' · ' + esc(d.listing_id) + '</dd>' +
-      '<dt>' + esc(site('buyer')) + '</dt><dd>' + esc(d.buyer_name) + ' · ' + esc(d.buyer_id) + '</dd>' +
+      '<dt>' + esc(site('buyer')) + '</dt><dd>' + (d.buyer_hidden ? '<i>' + esc(tr('nameHidden')) + '</i>' : esc(d.buyer_name) + ' · ' + esc(d.buyer_id)) + '</dd>' +
       '<dt>' + esc(site('seller')) + '</dt><dd>' + (d.seller_hidden ? '<i>' + esc(tr('nameHidden')) + '</i>' : esc(d.seller_name) + ' · ' + esc(d.seller_id)) + '</dd>' +
       '<dt>' + esc(tr('openedBy')) + '</dt><dd>' + (d.opened_name ? esc(d.opened_name) : '<i>' + esc(site('seller')) + '</i>') + ' · ' + esc(when(d.created_at)) + '</dd>' +
       '<dt>' + esc(tr('disputeReason')) + '</dt><dd class="pre">' + esc(d.reason) + '</dd></dl>' +

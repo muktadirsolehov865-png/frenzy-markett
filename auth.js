@@ -112,9 +112,9 @@ const rolesOf = async u => {
   return ROLE_ORDER.filter(x => r.has(x));
 };
 
-/* admins other than the owner sell accounts with their name hidden: only the owner (and the seller himself) sees who sells.
-   A listing is hidden when it was marked so (made by an admin, or its seller became an admin: listings.hide_seller)
-   or when its seller is an admin now (the settings' admins too). Read on every request, like the roles */
+/* the names of the admins (not the owner) are hidden: on their listings and deals, from users and from the other admins.
+   Only the owner (and the admin himself) sees them. It goes by who is an admin now (the settings' admins too), read on
+   every request like the roles: someone who stops being an admin is an ordinary user again, with his name shown */
 const hideCtx = async viewer => {
   const env = [ADMIN_DC(), ADMIN_ALIF()].filter(x => /^-?\d{1,20}$/.test(x));
   const rows = (await q().query("SELECT user_id AS id FROM admin_roles UNION SELECT id FROM users WHERE tg_id::text = ANY(string_to_array($1, ','))", [env.join(',')])).rows;
@@ -123,8 +123,8 @@ const hideCtx = async viewer => {
   if (owner) admins.delete(owner);
   return {admins, owner, sees: isOwner(viewer)};
 };
-/* is this seller's name hidden from this viewer? (flag: the listing's hide_seller) */
-const hidesSeller = (ctx, sellerId, flag, viewerId) => !ctx.sees && !!sellerId && viewerId !== sellerId && sellerId !== ctx.owner && (!!flag || ctx.admins.has(sellerId));
+/* is this person's name hidden from this viewer? */
+const hidesName = (ctx, userId, viewerId) => !ctx.sees && !!userId && viewerId !== userId && userId !== ctx.owner && ctx.admins.has(userId);
 
 const pub = u => ({id: u.id, name: u.name, tg: u.tg_username ? '@' + u.tg_username : null, phone: u.phone ? showPhone(u.phone) : null,
   created: u.created_at ? +new Date(u.created_at) : null, photo: true, lang: u.lang});
@@ -318,7 +318,7 @@ const onMessage = async m => {
   p.pw = null;
   const fail = async (err, key) => { p.state = 'error'; p.err = err; await tgm.say(m.chat.id, t(L, 'bot.' + key), siteBtn(L)); return true; };
   let u = await userByTg(f.id);
-  if (u && u.blocked) return fail('blocked', 'blocked');
+  if (u && u.blocked) return fail('blocked', u.blocked_reason === 'fake_receipts' ? 'blockedFake' : 'blocked');
   /* login: the password must match. register: a new account, which then needs the phone number
      (an existing account just signs in with its own password). reset: this Telegram proves the account is theirs */
   const intent = p.intent === 'tg' ? (u ? 'login' : 'register') : p.intent;
@@ -364,7 +364,8 @@ const login = async (b, ip) => {
   if (!v.ok || u.blocked) {
     tooMany('login ' + ip, 30);
     if (u) { tooMany('acct ' + u.id, 10, 30 * MIN); audit(u.id, 'auth.login_failed', ip, {via: 'site'}); }
-    return {status: 401, body: {error: v.ok && u.blocked ? 'blocked' : 'bad_login'}};
+    /* only with the right password is it said that the account is blocked, and why */
+    return {status: 401, body: v.ok && u.blocked ? {error: 'blocked', reason: u.blocked_reason || null} : {error: 'bad_login'}};
   }
   hits.delete('acct ' + u.id);
   if (v.rehash) await setPassword(u.id, await hashPassword(pw));
@@ -412,7 +413,7 @@ const adminVerify = async (b, ip) => {
 
 module.exports = {
   initPasswords, hashPassword, verifyPassword, useArgon2, argonOk: () => argonOk,
-  normPhone, showPhone, pub, rolesOf, isOwner, hideCtx, hidesSeller, userById, userByTg, findLogin, createUser, setLang, setPassword,
+  normPhone, showPhone, pub, rolesOf, isOwner, hideCtx, hidesName, userById, userByTg, findLogin, createUser, setLang, setPassword,
   openSession, sessionUser, closeSession, tokenOf, audit, tooMany, sweep,
   startAuth, authStatus, useLink, onMessage, login, adminLogin, adminVerify, sha, rnd
 };

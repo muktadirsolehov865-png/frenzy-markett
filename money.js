@@ -72,6 +72,7 @@ const fill = (lang, params, forAdmin) => {
   if (params.provider) out.wallet = t(lang, (forAdmin ? 'admin.w_' : 'site.w_') + params.provider);
   if (params.bank) out.bank = BANK_CODES.includes(params.bank) ? t(lang, 'site.bk_' + params.bank) : params.bank;
   if (params.userHidden) out.user = t(lang, 'admin.nameHidden');   /* an admin selling: only the owner sees who */
+  if (params.fake) out.reason = t(lang, 'notify.fakeReceipt') + (params.reason ? ': ' + params.reason : '');
   return out;
 };
 /* the button opens the site, or a place in it (#support) */
@@ -160,7 +161,7 @@ let heldOf = async () => ({});   /* the market stage tells how much is held in d
 const setHeldOf = fn => { heldOf = fn; };
 
 const pubDeposit = d => ({id: d.id, provider: d.provider, amount: d.amount, credited: d.credited, status: d.status, payer_ref: d.payer_ref, comment: d.comment || '',
-  reject_reason: d.reject_reason, created_at: d.created_at, decided_at: d.decided_at, receipt: d.receipt_key || null});
+  reject_reason: d.reject_reason, fake: !!d.fake, created_at: d.created_at, decided_at: d.decided_at, receipt: d.receipt_key || null});
 const pubWithdrawal = w => ({id: w.id, provider: w.provider, amount: w.amount, status: w.status, card: '•••• ' + w.card_number.slice(-4), card_holder: w.card_holder, card_bank: w.card_bank || null,
   sale_id: w.sale_id, paid_ref: w.paid_ref, reject_reason: w.reject_reason, created_at: w.created_at, decided_at: w.decided_at});
 const idemOk = s => typeof s === 'string' && /^[\w-]{8,80}$/.test(s);
@@ -202,8 +203,8 @@ const createDeposit = async (u, b) => {
 };
 
 /* the money in a wallet before a withdrawal, newest first, until it covers the amount: sales, top-ups, refunds */
-/* hc (the viewer's view of hidden sellers): an admin who sells with his name hidden keeps his sales to the owner;
-   another admin sees only that the money came from a sale */
+/* hc (who is hidden from this viewer): the deals of an admin (not the owner) stay with the owner; another admin sees only
+   that the money came from a sale or a refund, and no admin's name on the other side */
 const sourcesOf = async (w, hc, viewerId) => {
   const p = db.get();
   const rows = (await p.query(`SELECT e.amount, t.kind, t.ref_id, t.created_at FROM ledger_entries e
@@ -214,16 +215,17 @@ const sourcesOf = async (w, hc, viewerId) => {
   for (const r of rows) { out.push({kind: r.kind, ref: r.ref_id, amount: r.amount, at: r.created_at}); sum += r.amount; if (sum >= w.amount) break; }
   const deals = out.filter(s => s.kind === 'escrow_release' || s.kind === 'escrow_refund').map(s => s.ref);
   if (deals.length) {
-    const info = new Map((await p.query(`SELECT pu.id, pu.listing_id, pu.seller_id, l.hide_seller, b.name AS buyer, s.name AS seller FROM purchases pu JOIN listings l ON l.id = pu.listing_id
+    const info = new Map((await p.query(`SELECT pu.id, pu.listing_id, pu.seller_id, pu.buyer_id, b.name AS buyer, s.name AS seller FROM purchases pu
       JOIN users b ON b.id = pu.buyer_id JOIN users s ON s.id = pu.seller_id WHERE pu.id = ANY(string_to_array($1, ','))`, [deals.join(',')])).rows.map(r => [r.id, r]));
+    const hides = id => !!hc && auth.hidesName(hc, id, viewerId);
     for (const s of out) {
       const i = info.get(s.ref);
       if (!i) continue;
-      const hide = !!hc && auth.hidesSeller(hc, i.seller_id, i.hide_seller, viewerId);
-      if (hide && s.kind === 'escrow_release') { s.ref = null; s.hidden = true; continue; }   /* his own sale: which one, only the owner sees */
+      if (hides(w.user_id)) { s.ref = null; s.hidden = true; continue; }   /* an admin's own deal: which one, only the owner sees */
       s.listing_id = i.listing_id;
-      s.other = s.kind === 'escrow_release' ? i.buyer : hide ? null : i.seller;
-      if (hide) s.other_hidden = true;
+      const other = s.kind === 'escrow_release' ? i.buyer_id : i.seller_id;
+      if (hides(other)) Object.assign(s, {other: null, other_hidden: true});
+      else s.other = s.kind === 'escrow_release' ? i.buyer : i.seller;
     }
   }
   return out;
@@ -250,22 +252,58 @@ const approveDeposit = async (admin, roles, b) => {
   return {deposit: pubDeposit(out)};
 };
 
+/* a top-up rejected as a fake receipt (fake): the first time the person is warned; the second time (counted since the last
+   unblock) the account is blocked by itself. The owner is never blocked this way */
+const FAKE_LIMIT = 2;
+let onBlock = async () => {};   /* the market stage: the blocked seller's unpaid chats close */
+const fakesOf = async (x, u) => (await x.one("SELECT count(*)::int AS n FROM deposits WHERE user_id = $1 AND fake AND decided_at > coalesce($2::timestamptz, '-infinity')", [u.id, u.unblocked_at])).n;
 const rejectDeposit = async (admin, roles, b) => {
+  const fake = b.fake === true;
   const reason = cleanText(b.reason, 300);
-  if (reason.length < 3) fail(400, 'need_reason');
+  if (!fake && reason.length < 3) fail(400, 'need_reason');   /* "fake receipt" is the reason itself */
   const after = [];
+  let blocked = false, fakes = 0;
   const out = await db.get().tx(async x => {
     const d = await x.one('SELECT * FROM deposits WHERE id = $1 FOR UPDATE', [String(b.id || '')]);
     if (!d) fail(404, 'not_found');
     if (!roles.includes(d.provider)) fail(403, 'not_your_wallet');
     if (d.status !== 'pending') fail(409, 'already_decided', {status: d.status});
-    const r = await x.one("UPDATE deposits SET status = 'rejected', reject_reason = $2, decided_by = $3, decided_at = now() WHERE id = $1 RETURNING *", [d.id, reason, admin.id]);
-    await logAdmin(x, admin, roles, 'deposit.reject', 'deposit', d.id, {reason});
-    after.push(await notify(x, d.user_id, 'depositNo', {id: d.id, amount: d.amount, provider: d.provider, reason}));
+    const r = await x.one("UPDATE deposits SET status = 'rejected', reject_reason = $2, decided_by = $3, decided_at = now(), fake = $4 WHERE id = $1 RETURNING *", [d.id, reason || null, admin.id, fake]);
+    await logAdmin(x, admin, roles, 'deposit.reject', 'deposit', d.id, fake ? {reason, fake} : {reason});
+    after.push(await notify(x, d.user_id, 'depositNo', {id: d.id, amount: d.amount, provider: d.provider, reason, fake}));
+    if (fake) {
+      const u = await x.one('SELECT * FROM users WHERE id = $1 FOR UPDATE', [d.user_id]);
+      fakes = await fakesOf(x, u);
+      if (fakes >= FAKE_LIMIT && !u.blocked && !auth.isOwner(u)) {
+        await x.query("UPDATE users SET blocked = true, blocked_at = now(), blocked_reason = 'fake_receipts' WHERE id = $1", [u.id]);
+        await x.query('DELETE FROM sessions WHERE user_id = $1', [u.id]);   /* signed out everywhere at once */
+        await logAdmin(x, admin, roles, 'user.block', 'user', u.id, {auto: true, fakes, deposit: d.id});
+        await onBlock(x, u.id, after);
+        after.push(await notify(x, u.id, 'blockedFake', {n: fakes}));
+        blocked = true;
+      } else if (!u.blocked && !auth.isOwner(u)) after.push(await notify(x, u.id, 'fakeWarn', {n: fakes, max: FAKE_LIMIT}));
+    }
     return r;
   });
   await runAfter(after);
-  return {deposit: pubDeposit(out)};
+  if (blocked) {
+    const u = (await db.get().query('SELECT id, name FROM users WHERE id = $1', [out.user_id])).rows[0];
+    tellAdmins(null, 'adminBlocked', {user: u.name + ' (' + u.id + ')', n: fakes}, 'user/' + u.id).catch(e => console.error('admin notice: ' + e.message));
+  }
+  return {deposit: pubDeposit(out), fakes, blocked};
+};
+/* the owner or an admin with all rights lifts a block; fake receipts are counted again from now */
+const unblockUser = async (admin, roles, b) => {
+  const after = [];
+  const u = await db.get().tx(async x => {
+    const r = await x.one('UPDATE users SET blocked = false, unblocked_at = now() WHERE id = $1 AND blocked RETURNING *', [String(b.id || '')]);
+    if (!r) fail(409, 'not_blocked');
+    await logAdmin(x, admin, roles, 'user.unblock', 'user', r.id, {was: r.blocked_reason || null});
+    after.push(await notify(x, r.id, 'unblocked', {}));
+    return r;
+  });
+  await runAfter(after);
+  return {user: {id: u.id, blocked: false}};
 };
 
 /* ---------- withdrawals ---------- */
@@ -489,13 +527,16 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
   /* ---------- admin ---------- */
   adminRoute('GET /api/admin/deposits', {role: 'any'}, wrap(async c => {
     const provs = pick(c.roles, c.url.searchParams.get('provider')), status = c.url.searchParams.get('status') || 'pending';
-    const rows = (await db.get().query(`SELECT d.*, f.key AS receipt_key, u.name AS user_name, u.tg_username, a.number AS account_number, a.holder AS account_holder, dd.name AS decided_name
+    const rows = (await db.get().query(`SELECT d.*, f.key AS receipt_key, u.name AS user_name, u.tg_username, u.blocked AS user_blocked, a.number AS account_number, a.holder AS account_holder, dd.name AS decided_name,
+      (SELECT count(*)::int FROM deposits z WHERE z.user_id = d.user_id AND z.fake AND z.decided_at > coalesce(u.unblocked_at, '-infinity')) AS user_fakes
       FROM deposits d JOIN users u ON u.id = d.user_id LEFT JOIN files f ON f.id = d.receipt_file LEFT JOIN payment_accounts a ON a.id = d.account_id LEFT JOIN users dd ON dd.id = d.decided_by
       WHERE d.provider = ANY(string_to_array($1, ',')) AND ($2 = 'all' OR d.status = $2) ORDER BY d.created_at ${status === 'pending' ? 'ASC' : 'DESC'} LIMIT 100`, [provs.join(','), status])).rows;
-    return [200, {items: rows.map(d => ({...pubDeposit(d), user_id: d.user_id, user_name: d.user_name, user_tg: d.tg_username, account: d.account_number, account_holder: d.account_holder, decided_by: d.decided_name}))}];
+    return [200, {items: rows.map(d => ({...pubDeposit(d), user_id: d.user_id, user_name: d.user_name, user_tg: d.tg_username, account: d.account_number, account_holder: d.account_holder, decided_by: d.decided_name,
+      user_fakes: d.user_fakes, user_blocked: d.user_blocked, fake_limit: FAKE_LIMIT}))}];
   }));
   adminRoute('POST /api/admin/deposits/approve', {role: 'any'}, wrap(async c => [200, await approveDeposit(c.admin, c.roles, c.body)]));
   adminRoute('POST /api/admin/deposits/reject', {role: 'any'}, wrap(async c => [200, await rejectDeposit(c.admin, c.roles, c.body)]));
+  adminRoute('POST /api/admin/users/unblock', {role: 'manage'}, wrap(async c => [200, await unblockUser(c.admin, c.roles, c.body)]));
   adminRoute('GET /api/admin/withdrawals', {role: 'any'}, wrap(async c => {
     const provs = pick(c.roles, c.url.searchParams.get('provider')), status = c.url.searchParams.get('status') || 'pending';
     const rows = (await db.get().query(`SELECT w.*, u.name AS user_name, u.tg_username, dd.name AS decided_name
@@ -505,13 +546,11 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
     /* the admin sees the full card number: they need it to send the money; and where the money came from,
        with the deal chats of the sales, so they can check the sale went well before paying */
     const hc = await auth.hideCtx(c.admin);
-    const hiddenSales = new Set(rows.some(r => r.sale_id) ? (await db.get().query(`SELECT pu.id, pu.seller_id, l.hide_seller FROM purchases pu JOIN listings l ON l.id = pu.listing_id
-      WHERE pu.id = ANY(string_to_array($1, ','))`, [rows.map(r => r.sale_id).filter(Boolean).join(',')])).rows.filter(x => auth.hidesSeller(hc, x.seller_id, x.hide_seller, c.admin.id)).map(x => x.id) : []);
     const items = [];
     for (const w of rows) {
       const x = {...pubWithdrawal(w), card: w.card_number, user_id: w.user_id, user_name: w.user_name, user_tg: w.tg_username, decided_by: w.decided_name,
         sale_date: saleDates[w.sale_id] || null, late: w.status === 'pending' && Date.now() - +new Date(w.created_at) > LATE_MS, sources: await sourcesOf(w, hc, c.admin.id)};
-      if (hiddenSales.has(w.sale_id)) Object.assign(x, {sale_id: null, sale_date: null, sale_hidden: true});
+      if (w.sale_id && auth.hidesName(hc, w.user_id, c.admin.id)) Object.assign(x, {sale_id: null, sale_date: null, sale_hidden: true});
       items.push(x);
     }
     return [200, {items}];
@@ -573,15 +612,13 @@ module.exports = function plug({userRoute, adminRoute, readBody, API_HEAD}) {
   }));
   adminRoute('GET /api/admin/user', {role: 'any'}, wrap(async c => {
     const id = String(c.url.searchParams.get('id') || '').toUpperCase();
-    const u = (await db.get().query('SELECT id, name, tg_username, phone, lang, blocked, created_at FROM users WHERE id = $1', [id])).rows[0];
+    const u = (await db.get().query(`SELECT id, name, tg_username, phone, lang, blocked, blocked_at, blocked_reason, created_at,
+      (SELECT count(*)::int FROM deposits z WHERE z.user_id = users.id AND z.fake AND z.decided_at > coalesce(users.unblocked_at, '-infinity')) AS fakes FROM users WHERE id = $1`, [id])).rows[0];
     if (!u) fail(404, 'not_found');
     let ledger = (await db.get().query(`SELECT e.id, w.provider, e.amount, e.balance_after, t.kind, t.ref_id, t.created_at FROM ledger_entries e JOIN wallets w ON w.id = e.wallet_id
       JOIN ledger_tx t ON t.id = e.tx_id WHERE w.user_id = $1 ORDER BY e.id DESC LIMIT 100`, [u.id])).rows;
-    /* the sales of an admin who sells with his name hidden: which deals they were, only the owner sees */
-    const hc = await auth.hideCtx(c.admin);
-    const hidden = new Set((await db.get().query(`SELECT pu.id, pu.seller_id, l.hide_seller FROM purchases pu JOIN listings l ON l.id = pu.listing_id WHERE pu.seller_id = $1`, [u.id])).rows
-      .filter(x => auth.hidesSeller(hc, x.seller_id, x.hide_seller, c.admin.id)).map(x => x.id));
-    if (hidden.size) ledger = ledger.map(e => (e.kind === 'escrow_release' && hidden.has(e.ref_id) ? {...e, ref_id: null, hidden: true} : e));
+    /* an admin's (not the owner's) deals: which ones they were, only the owner sees */
+    if (auth.hidesName(await auth.hideCtx(c.admin), u.id, c.admin.id)) ledger = ledger.map(e => (/^P-/.test(e.ref_id || '') ? {...e, ref_id: null, hidden: true} : e));
     return [200, {user: {...u, phone: u.phone ? auth.showPhone(u.phone) : null}, wallets: await walletsOf(u.id), ledger}];
   }));
 
@@ -600,6 +637,6 @@ let overviewExtra = async () => ({});
 Object.assign(module.exports, {
   ApiError, fail, PROVIDERS, MIN_AMOUNT, MAX_AMOUNT, isAmount, money, feeOf, post, sysWallet, userWallet, notify, tellAdmins, tellUser, logAdmin, runAfter,
   saveFile, fileOf, sendFile, walletsOf, reconcile, totals, cleanText, idemOk, lateWithdrawals,
-  setHeldOf, setSaleCheck,
+  setHeldOf, setSaleCheck, setOnBlock: fn => { onBlock = fn; }, FAKE_LIMIT,
   setCanSee: fn => { canSee = fn; }, setSaleDates: fn => { saleDatesOf = fn; }, setOverviewExtra: fn => { overviewExtra = fn; }
 });
